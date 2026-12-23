@@ -85,6 +85,8 @@ public struct StitchSettings: Codable, Sendable, Equatable {
     public var autoCleanTempFrames: Bool
     /// 拼接完成后自动保存到系统相册
     public var autoSaveToPhotos: Bool
+    /// 自动识别并仅保留一个右侧滚动条（消除多段重复滚动条）
+    public var keepSingleScrollbar: Bool
 
     public init(
         autoDetectFixedChrome: Bool = true,
@@ -96,7 +98,8 @@ public struct StitchSettings: Codable, Sendable, Equatable {
         maxOutputHeightPx: Int = 24000,
         splitSegmentHeightPx: Int = 6000,
         autoCleanTempFrames: Bool = true,
-        autoSaveToPhotos: Bool = false
+        autoSaveToPhotos: Bool = false,
+        keepSingleScrollbar: Bool = true
     ) {
         self.autoDetectFixedChrome = autoDetectFixedChrome
         self.topIgnoreRatio = topIgnoreRatio
@@ -108,6 +111,7 @@ public struct StitchSettings: Codable, Sendable, Equatable {
         self.splitSegmentHeightPx = splitSegmentHeightPx
         self.autoCleanTempFrames = autoCleanTempFrames
         self.autoSaveToPhotos = autoSaveToPhotos
+        self.keepSingleScrollbar = keepSingleScrollbar
     }
 
     public static let `default` = StitchSettings()

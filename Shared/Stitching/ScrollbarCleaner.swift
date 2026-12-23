@@ -1,0 +1,185 @@
+import Foundation
+import CoreGraphics
+
+/// 检测并消除拼接长截图右侧重复的 iOS 垂直滚动条（保留一个）。
+public enum ScrollbarCleaner {
+    /// 检测图像右侧边缘是否存在垂直滚动指示条，返回其在图像左上角坐标系中的矩形范围
+    public static func detectIndicatorRect(in image: CGImage) -> CGRect? {
+        let w = image.width
+        let h = image.height
+        guard w >= 120, h >= 120 else { return nil }
+
+        // 仅提取右侧约 4.5% 宽度窄条进行扫描，内存占用极小
+        let stripW = min(w, max(28, Int((Double(w) * 0.045).rounded())))
+        let stripX = w - stripW
+
+        guard let stripCG = image.cropping(to: CGRect(x: stripX, y: 0, width: stripW, height: h)) else {
+            return nil
+        }
+
+        let bytesPerRow = stripW * 4
+        var buffer = [UInt8](repeating: 0, count: bytesPerRow * h)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let ok = buffer.withUnsafeMutableBytes { raw -> Bool in
+            guard let base = raw.baseAddress,
+                  let ctx = CGContext(
+                      data: base,
+                      width: stripW,
+                      height: h,
+                      bitsPerComponent: 8,
+                      bytesPerRow: bytesPerRow,
+                      space: colorSpace,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  ) else {
+                return false
+            }
+            ctx.draw(stripCG, in: CGRect(x: 0, y: 0, width: stripW, height: h))
+            return true
+        }
+        guard ok else { return nil }
+
+        let minBarW = max(3, Int((Double(w) * 0.004).rounded()))
+        let maxBarW = max(24, Int((Double(w) * 0.018).rounded()))
+        let minBarH = max(36, Int((Double(h) * 0.035).rounded()))
+        let maxBarH = Int((Double(h) * 0.92).rounded())
+        let scanStartX = max(6, stripW - Int((Double(w) * 0.032).rounded()))
+        let threshold = 16
+
+        // 逐行寻找符合滚动条宽度特征的异常色块段
+        var runStartY = -1
+        var runMinX = stripW
+        var runMaxX = 0
+        var runLastCenterX = -1
+        var bestRect: CGRect?
+        var bestHeight = 0
+
+        func finishRun(endY: Int) {
+            guard runStartY >= 0 else { return }
+            let runH = endY - runStartY
+            let runW = runMaxX - runMinX + 1
+            if runH >= minBarH && runH <= maxBarH && runW >= minBarW && runW <= maxBarW + 4 {
+                if runH > bestHeight {
+                    bestHeight = runH
+                    let padX = 2
+                    let padY = 4
+                    let x0 = max(stripX, stripX + runMinX - padX)
+                    let x1 = min(w - 1, stripX + runMaxX + padX)
+                    let y0 = max(0, runStartY - padY)
+                    let y1 = min(h - 1, endY + padY)
+                    bestRect = CGRect(x: x0, y: y0, width: max(1, x1 - x0 + 1), height: max(1, y1 - y0 + 1))
+                }
+            }
+            runStartY = -1
+            runMinX = stripW
+            runMaxX = 0
+            runLastCenterX = -1
+        }
+
+        for y in 0..<h {
+            let rowOffset = y * bytesPerRow
+            // 以窄条最左侧 4 列均值作为该行背景参考色
+            var rSum = 0, gSum = 0, bSum = 0
+            let refCols = min(4, scanStartX)
+            for rx in 0..<refCols {
+                let p = rowOffset + rx * 4
+                rSum += Int(buffer[p])
+                gSum += Int(buffer[p + 1])
+                bSum += Int(buffer[p + 2])
+            }
+            let refR = rSum / max(1, refCols)
+            let refG = gSum / max(1, refCols)
+            let refB = bSum / max(1, refCols)
+
+            var rowHitStart = -1
+            var rowHitEnd = -1
+            for x in scanStartX..<stripW {
+                let p = rowOffset + x * 4
+                let diff = (abs(Int(buffer[p]) - refR) + abs(Int(buffer[p + 1]) - refG) + abs(Int(buffer[p + 2]) - refB)) / 3
+                if diff >= threshold {
+                    if rowHitStart == -1 { rowHitStart = x }
+                    rowHitEnd = x
+                }
+            }
+
+            if rowHitStart >= 0 {
+                let spanW = rowHitEnd - rowHitStart + 1
+                let centerX = (rowHitStart + rowHitEnd) / 2
+                let widthValid = spanW >= minBarW && spanW <= maxBarW
+                let aligned = (runLastCenterX == -1) || abs(centerX - runLastCenterX) <= 4
+
+                if widthValid && aligned {
+                    if runStartY == -1 {
+                        runStartY = y
+                        runMinX = rowHitStart
+                        runMaxX = rowHitEnd
+                    } else {
+                        runMinX = min(runMinX, rowHitStart)
+                        runMaxX = max(runMaxX, rowHitEnd)
+                    }
+                    runLastCenterX = centerX
+                } else {
+                    finishRun(endY: y)
+                }
+            } else {
+                finishRun(endY: y)
+            }
+        }
+        finishRun(endY: h)
+
+        return bestRect
+    }
+
+    /// 用左右相邻背景像素线性插值修复指定矩形内的滚动条，返回清理后的图像
+    public static func removingIndicator(in image: CGImage, rect: CGRect) -> CGImage? {
+        let w = image.width
+        let h = image.height
+        let x0 = max(1, min(w - 2, Int(floor(rect.minX))))
+        let x1 = max(x0, min(w - 1, Int(ceil(rect.maxX))))
+        let y0 = max(0, min(h - 1, Int(floor(rect.minY))))
+        let y1 = max(y0, min(h - 1, Int(ceil(rect.maxY))))
+
+        let bytesPerRow = w * 4
+        var buffer = [UInt8](repeating: 0, count: bytesPerRow * h)
+        let colorSpace = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
+            ?? CGColorSpace(name: CGColorSpace.sRGB)
+            ?? CGColorSpaceCreateDeviceRGB()
+
+        guard let ctx = CGContext(
+            data: &buffer,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return nil
+        }
+
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+        let leftCol = max(0, x0 - 2)
+        let rightCol = min(w - 1, x1 + 2)
+        let useRight = rightCol > x1 && (w - rightCol) >= 2
+        let span = max(1, x1 - x0)
+
+        for y in y0...y1 {
+            let rowOffset = y * bytesPerRow
+            let lp = rowOffset + leftCol * 4
+            let rp = rowOffset + (useRight ? rightCol : leftCol) * 4
+            let lr = Double(buffer[lp]), lg = Double(buffer[lp + 1]), lb = Double(buffer[lp + 2]), la = Double(buffer[lp + 3])
+            let rr = Double(buffer[rp]), rg = Double(buffer[rp + 1]), rb = Double(buffer[rp + 2]), ra = Double(buffer[rp + 3])
+
+            for x in x0...x1 {
+                let t = useRight ? Double(x - x0) / Double(span) : 0.0
+                let p = rowOffset + x * 4
+                buffer[p] = UInt8(max(0, min(255, (lr * (1 - t) + rr * t).rounded())))
+                buffer[p + 1] = UInt8(max(0, min(255, (lg * (1 - t) + rg * t).rounded())))
+                buffer[p + 2] = UInt8(max(0, min(255, (lb * (1 - t) + rb * t).rounded())))
+                buffer[p + 3] = UInt8(max(0, min(255, (la * (1 - t) + ra * t).rounded())))
+            }
+        }
+
+        return ctx.makeImage()
+    }
+}

@@ -3,16 +3,35 @@ import UIKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
-/// 头尾裁剪面板：支持调整顶部与底部裁切百分比并实时预览裁切线
+/// 自由裁剪面板：支持上下左右四边直接手指拖拽裁切框，并实时显示输出像素尺寸
 struct ImageCropSheetView: View {
     let sourceData: Data
+    var outputFormat: OutputFormat = .png
     let onApply: (Data, Int, Int) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var previewImage: UIImage?
-    @State private var topPercent: Double = 0
-    @State private var bottomPercent: Double = 0
+    @State private var originalWidth = 0
+    @State private var originalHeight = 0
+
+    // 归一化裁剪边距（0.0...0.45）
+    @State private var topRatio: Double = 0
+    @State private var bottomRatio: Double = 0
+    @State private var leftRatio: Double = 0
+    @State private var rightRatio: Double = 0
     @State private var isApplying = false
+
+    private var hasChanges: Bool {
+        topRatio > 0.001 || bottomRatio > 0.001 || leftRatio > 0.001 || rightRatio > 0.001
+    }
+
+    private var resultWidth: Int {
+        max(1, Int((Double(originalWidth) * max(0.05, 1.0 - leftRatio - rightRatio)).rounded()))
+    }
+
+    private var resultHeight: Int {
+        max(1, Int((Double(originalHeight) * max(0.05, 1.0 - topRatio - bottomRatio)).rounded()))
+    }
 
     var body: some View {
         NavigationStack {
@@ -23,35 +42,110 @@ struct ImageCropSheetView: View {
                             Image(uiImage: previewImage)
                                 .resizable()
                                 .scaledToFit()
-                                .frame(maxWidth: geo.size.width - 24)
-                                .overlay(alignment: .top) {
+                                .frame(maxWidth: max(120, geo.size.width - 36))
+                                .overlay {
                                     GeometryReader { imgGeo in
-                                        let topH = imgGeo.size.height * (topPercent / 100.0)
-                                        let botH = imgGeo.size.height * (bottomPercent / 100.0)
-                                        ZStack(alignment: .top) {
-                                            if topH > 0 {
-                                                Color.black.opacity(0.55)
-                                                    .frame(height: topH)
-                                                    .overlay(alignment: .bottom) {
-                                                        Rectangle().fill(Color.accentColor).frame(height: 2)
-                                                    }
-                                            }
-                                            if botH > 0 {
-                                                VStack {
-                                                    Spacer()
-                                                    Color.black.opacity(0.55)
-                                                        .frame(height: botH)
-                                                        .overlay(alignment: .top) {
-                                                            Rectangle().fill(Color.accentColor).frame(height: 2)
+                                        let w = imgGeo.size.width
+                                        let h = imgGeo.size.height
+                                        let cropX = w * leftRatio
+                                        let cropY = h * topRatio
+                                        let cropW = max(24, w * (1.0 - leftRatio - rightRatio))
+                                        let cropH = max(24, h * (1.0 - topRatio - bottomRatio))
+
+                                        ZStack(alignment: .topLeading) {
+                                            // 四个暗色遮罩区域
+                                            Color.black.opacity(0.52)
+                                                .frame(width: w, height: cropY)
+                                                .allowsHitTesting(false)
+                                            Color.black.opacity(0.52)
+                                                .frame(width: w, height: max(0, h - cropY - cropH))
+                                                .offset(y: cropY + cropH)
+                                                .allowsHitTesting(false)
+                                            Color.black.opacity(0.52)
+                                                .frame(width: cropX, height: cropH)
+                                                .offset(y: cropY)
+                                                .allowsHitTesting(false)
+                                            Color.black.opacity(0.52)
+                                                .frame(width: max(0, w - cropX - cropW), height: cropH)
+                                                .offset(x: cropX + cropW, y: cropY)
+                                                .allowsHitTesting(false)
+
+                                            // 裁剪边框
+                                            Rectangle()
+                                                .stroke(Color.white, lineWidth: 2)
+                                                .frame(width: cropW, height: cropH)
+                                                .offset(x: cropX, y: cropY)
+                                                .allowsHitTesting(false)
+
+                                            // 顶部拖拽手柄
+                                            Capsule()
+                                                .fill(Color.accentColor)
+                                                .frame(width: min(72, cropW * 0.5), height: 6)
+                                                .overlay(Capsule().stroke(Color.white, lineWidth: 1.5))
+                                                .frame(width: cropW, height: 32)
+                                                .contentShape(Rectangle())
+                                                .offset(x: cropX, y: cropY - 16)
+                                                .gesture(
+                                                    DragGesture(minimumDistance: 1)
+                                                        .onChanged { value in
+                                                            let next = min(max(0, value.location.y / max(1, h)), max(0, 0.9 - bottomRatio))
+                                                            topRatio = next
                                                         }
-                                                }
-                                            }
+                                                )
+
+                                            // 底部拖拽手柄
+                                            Capsule()
+                                                .fill(Color.accentColor)
+                                                .frame(width: min(72, cropW * 0.5), height: 6)
+                                                .overlay(Capsule().stroke(Color.white, lineWidth: 1.5))
+                                                .frame(width: cropW, height: 32)
+                                                .contentShape(Rectangle())
+                                                .offset(x: cropX, y: cropY + cropH - 16)
+                                                .gesture(
+                                                    DragGesture(minimumDistance: 1)
+                                                        .onChanged { value in
+                                                            let fromBottom = 1.0 - value.location.y / max(1, h)
+                                                            bottomRatio = min(max(0, fromBottom), max(0, 0.9 - topRatio))
+                                                        }
+                                                )
+
+                                            // 左侧拖拽手柄
+                                            Capsule()
+                                                .fill(Color.accentColor)
+                                                .frame(width: 6, height: min(56, cropH * 0.45))
+                                                .overlay(Capsule().stroke(Color.white, lineWidth: 1.5))
+                                                .frame(width: 30, height: min(72, cropH))
+                                                .contentShape(Rectangle())
+                                                .offset(x: cropX - 15, y: cropY + (cropH - min(72, cropH)) / 2)
+                                                .gesture(
+                                                    DragGesture(minimumDistance: 1)
+                                                        .onChanged { value in
+                                                            let next = min(max(0, value.location.x / max(1, w)), max(0, 0.9 - rightRatio))
+                                                            leftRatio = next
+                                                        }
+                                                )
+
+                                            // 右侧拖拽手柄
+                                            Capsule()
+                                                .fill(Color.accentColor)
+                                                .frame(width: 6, height: min(56, cropH * 0.45))
+                                                .overlay(Capsule().stroke(Color.white, lineWidth: 1.5))
+                                                .frame(width: 30, height: min(72, cropH))
+                                                .contentShape(Rectangle())
+                                                .offset(x: cropX + cropW - 15, y: cropY + (cropH - min(72, cropH)) / 2)
+                                                .gesture(
+                                                    DragGesture(minimumDistance: 1)
+                                                        .onChanged { value in
+                                                            let fromRight = 1.0 - value.location.x / max(1, w)
+                                                            rightRatio = min(max(0, fromRight), max(0, 0.9 - leftRatio))
+                                                        }
+                                                )
                                         }
                                     }
-                                    .allowsHitTesting(false)
                                 }
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                                .padding(12)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 16)
                         } else {
                             ProgressView()
                                 .frame(maxWidth: .infinity, minHeight: 240)
@@ -61,25 +155,37 @@ struct ImageCropSheetView: View {
                     .background(Color(.systemGroupedBackground))
                 }
 
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
+                    if originalWidth > 0 && originalHeight > 0 {
+                        HStack {
+                            Text("拖动蓝色手柄调整裁剪范围")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(resultWidth) × \(resultHeight) px")
+                                .font(.caption.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(.primary)
+                        }
+                    }
+
                     VStack(spacing: 4) {
                         HStack {
                             Text("顶部裁剪")
                             Spacer()
-                            Text("\(Int(topPercent))%").monospacedDigit().foregroundStyle(.secondary)
+                            Text("\(Int((topRatio * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary)
                         }
-                        .font(.caption)
-                        Slider(value: $topPercent, in: 0...40, step: 1)
+                        .font(.caption2)
+                        Slider(value: $topRatio, in: 0...max(0.01, 0.85 - bottomRatio), step: 0.01)
                     }
 
                     VStack(spacing: 4) {
                         HStack {
                             Text("底部裁剪")
                             Spacer()
-                            Text("\(Int(bottomPercent))%").monospacedDigit().foregroundStyle(.secondary)
+                            Text("\(Int((bottomRatio * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary)
                         }
-                        .font(.caption)
-                        Slider(value: $bottomPercent, in: 0...40, step: 1)
+                        .font(.caption2)
+                        Slider(value: $bottomRatio, in: 0...max(0.01, 0.85 - topRatio), step: 0.01)
                     }
 
                     Button {
@@ -94,12 +200,12 @@ struct ImageCropSheetView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(isApplying || (topPercent == 0 && bottomPercent == 0))
+                    .disabled(isApplying || !hasChanges)
                 }
                 .padding(16)
                 .background(.bar)
             }
-            .navigationTitle("头尾裁剪")
+            .navigationTitle("自由裁剪")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -107,17 +213,25 @@ struct ImageCropSheetView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("重置") {
-                        topPercent = 0
-                        bottomPercent = 0
+                        topRatio = 0
+                        bottomRatio = 0
+                        leftRatio = 0
+                        rightRatio = 0
                     }
-                    .disabled(topPercent == 0 && bottomPercent == 0)
+                    .disabled(!hasChanges)
                 }
             }
             .task {
                 let data = sourceData
-                previewImage = await Task.detached(priority: .userInitiated) {
-                    UIImage(data: data)
+                let loaded = await Task.detached(priority: .userInitiated) { () -> (UIImage?, Int, Int) in
+                    guard let img = UIImage(data: data), let cg = img.cgImage else {
+                        return (nil, 0, 0)
+                    }
+                    return (img, cg.width, cg.height)
                 }.value
+                previewImage = loaded.0
+                originalWidth = loaded.1
+                originalHeight = loaded.2
             }
         }
     }
@@ -125,20 +239,26 @@ struct ImageCropSheetView: View {
     private func applyCrop() {
         isApplying = true
         let data = sourceData
-        let topR = topPercent / 100.0
-        let botR = bottomPercent / 100.0
+        let tR = topRatio
+        let bR = bottomRatio
+        let lR = leftRatio
+        let rR = rightRatio
+        let fmt = outputFormat
         Task.detached(priority: .userInitiated) {
             guard let uiImage = UIImage(data: data),
                   let cg = uiImage.cgImage else {
                 await MainActor.run { isApplying = false }
                 return
             }
-            let cropTop = Int((Double(cg.height) * topR).rounded())
-            let cropBot = Int((Double(cg.height) * botR).rounded())
-            let keptH = max(1, cg.height - cropTop - cropBot)
-            let rect = CGRect(x: 0, y: cropTop, width: cg.width, height: keptH)
+            let cropX = Int((Double(cg.width) * lR).rounded())
+            let cropY = Int((Double(cg.height) * tR).rounded())
+            let cropRight = Int((Double(cg.width) * rR).rounded())
+            let cropBottom = Int((Double(cg.height) * bR).rounded())
+            let keptW = max(1, cg.width - cropX - cropRight)
+            let keptH = max(1, cg.height - cropY - cropBottom)
+            let rect = CGRect(x: cropX, y: cropY, width: keptW, height: keptH)
             guard let cropped = cg.cropping(to: rect),
-                  let encoded = try? ImageStitcher.encode(cropped, format: .png, quality: 1.0) else {
+                  let encoded = try? ImageStitcher.encode(cropped, format: fmt, quality: 0.95) else {
                 await MainActor.run { isApplying = false }
                 return
             }

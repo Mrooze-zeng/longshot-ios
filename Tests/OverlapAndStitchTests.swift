@@ -345,4 +345,33 @@ final class OverlapAndStitchTests: XCTestCase {
         XCTAssertEqual(output.frameCount, 4)
         XCTAssertLessThanOrEqual(abs(output.height - expectedH), 4)
     }
+
+    func testDetectsAndRemovesVerticalScrollbar() throws {
+        let w = 640
+        let h = 1200
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(
+            data: nil,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        // 白色背景
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        // 右侧边缘绘制一个 8px 宽、220px 高的灰色滚动指示条（CoreGraphics 左下角原点）
+        ctx.setFillColor(CGColor(red: 0.6, green: 0.6, blue: 0.6, alpha: 1))
+        ctx.fill(CGRect(x: w - 14, y: 400, width: 8, height: 220))
+
+        let withBar = try XCTUnwrap(ctx.makeImage())
+        let detected = try XCTUnwrap(ScrollbarCleaner.detectIndicatorRect(in: withBar))
+        XCTAssertGreaterThan(detected.height, 180)
+        XCTAssertLessThanOrEqual(detected.width, 20)
+
+        let cleaned = try XCTUnwrap(ScrollbarCleaner.removingIndicator(in: withBar, rect: detected))
+        XCTAssertNil(ScrollbarCleaner.detectIndicatorRect(in: cleaned))
+    }
 }

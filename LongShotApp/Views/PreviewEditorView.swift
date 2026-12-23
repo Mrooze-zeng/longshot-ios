@@ -101,13 +101,14 @@ struct PreviewEditorView: View {
             }
             .sheet(isPresented: $showCropSheet) {
                 if let data = appState.activeImageData {
-                    ImageCropSheetView(sourceData: data) { newData, newW, newH in
+                    let targetFormat = appState.activeRecord?.format ?? appState.settings.outputFormat
+                    ImageCropSheetView(sourceData: data, outputFormat: targetFormat) { newData, newW, newH in
                         let updatedRecord = LongShotRecord(
-                            fileName: "longshot_\(Int(Date().timeIntervalSince1970 * 1000)).png",
+                            fileName: "longshot_\(Int(Date().timeIntervalSince1970 * 1000)).\(targetFormat.fileExtension)",
                             width: newW,
                             height: newH,
                             frameCount: appState.activeRecord?.frameCount ?? 1,
-                            format: .png,
+                            format: targetFormat,
                             fileSizeBytes: Int64(newData.count)
                         )
                         appState.activeImageData = newData
@@ -149,7 +150,7 @@ struct PreviewEditorView: View {
                                 Button {
                                     showCropSheet = true
                                 } label: {
-                                    Label("头尾裁剪", systemImage: "crop")
+                                    Label("自由裁剪", systemImage: "crop")
                                 }
                                 Button {
                                     showRedactSheet = true
@@ -403,6 +404,18 @@ struct PreviewEditorView: View {
             .buttonStyle(.bordered)
             .tint(copiedSuccess ? .green : .primary)
             .controlSize(.regular)
+
+            if appState.activeImageData != nil {
+                Button {
+                    showCropSheet = true
+                } label: {
+                    Image(systemName: "crop")
+                        .font(.subheadline)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .accessibilityLabel("自由裁剪")
+            }
 
             if let shareURL {
                 ShareLink(item: shareURL) {

@@ -318,6 +318,7 @@ public enum ImageStitcher {
         context.fill(CGRect(x: 0, y: 0, width: canvasWidth, height: canvasHeight))
 
         // CoreGraphics 原点在左下角，destY 转换为 bottom-left 坐标，逐帧释放临时裁剪缓存
+        var keptOneScrollbar = false
         for item in placements {
             autoreleasepool {
                 let cropRect = CGRect(
@@ -326,7 +327,18 @@ public enum ImageStitcher {
                     width: item.image.width,
                     height: max(1, item.image.height - item.sourceCropTop - item.sourceCropBottom)
                 )
-                guard let cropped = item.image.cropping(to: cropRect) else { return }
+                guard var cropped = item.image.cropping(to: cropRect) else { return }
+
+                // 自动识别并仅保留一个右侧滚动条，去除其余帧上的重复滚动条
+                if settings.keepSingleScrollbar,
+                   let indicatorRect = ScrollbarCleaner.detectIndicatorRect(in: cropped) {
+                    if !keptOneScrollbar {
+                        keptOneScrollbar = true
+                    } else if let cleaned = ScrollbarCleaner.removingIndicator(in: cropped, rect: indicatorRect) {
+                        cropped = cleaned
+                    }
+                }
+
                 let drawY = Double(totalHeight - item.destY - item.destHeight) * canvasScale
                 let drawH = Double(item.destHeight) * canvasScale
                 context.draw(
