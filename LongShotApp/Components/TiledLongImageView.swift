@@ -1,0 +1,64 @@
+import SwiftUI
+import UIKit
+import ImageIO
+
+/// 低内存超长图预览组件：
+/// 当图片高度超过 `4000px` 时，自动按 `2048px` 切片异步渲染到 `LazyVStack(spacing: 0)`，
+/// 避免一次性解码超大位图导致内存峰值过高。
+struct TiledLongImageView: View {
+    let imageData: Data
+    @State private var tiles: [UIImage] = []
+    @State private var isLoading = true
+
+    private let tileHeightThreshold = 4000
+    private let tileHeightPx = 2048
+
+    var body: some View {
+        Group {
+            if !tiles.isEmpty {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(tiles.enumerated()), id: \.offset) { _, tile in
+                        Image(uiImage: tile)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            } else if isLoading {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 260)
+            } else {
+                ContentUnavailableView("无法预览图片", systemImage: "photo.badge.exclamationmark")
+                    .frame(maxWidth: .infinity, minHeight: 260)
+            }
+        }
+        .task(id: imageData.count) {
+            isLoading = true
+            let data = imageData
+            let threshold = tileHeightThreshold
+            let tileH = tileHeightPx
+            let decoded = await Task.detached(priority: .userInitiated) { () -> [UIImage] in
+                guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                    return []
+                }
+                if cgImage.height <= threshold {
+                    return [UIImage(cgImage: cgImage)]
+                }
+                var result: [UIImage] = []
+                var y = 0
+                while y < cgImage.height {
+                    let h = min(tileH, cgImage.height - y)
+                    let rect = CGRect(x: 0, y: y, width: cgImage.width, height: h)
+                    if let cropped = cgImage.cropping(to: rect) {
+                        result.append(UIImage(cgImage: cropped))
+                    }
+                    y += h
+                }
+                return result
+            }.value
+            tiles = decoded
+            isLoading = false
+        }
+    }
+}

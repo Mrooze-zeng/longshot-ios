@@ -1,0 +1,20 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "CFBundleDisplayName": {
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "长截屏录屏" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "長截圖錄影" } },
+        "en": { "stringUnit": { "state": "translated", "value": "LongShot Capture" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "LongShot 収録" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "LongShot 캡처" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "LongShot Capture" } },
+        "de": { "stringUnit": { "state": "translated", "value": "LongShot Aufnahme" } },
+        "es": { "stringUnit": { "state": "translated", "value": "LongShot Captura" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "LongShot Captura" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "LongShot Запись" } }
+      }
+    }
+  },
+  "version": "1.0"
+}

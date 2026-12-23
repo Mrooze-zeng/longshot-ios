@@ -1,0 +1,48 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "CFBundleDisplayName": {
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "长截屏" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "長截圖" } },
+        "en": { "stringUnit": { "state": "translated", "value": "LongShot" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "LongShot" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "LongShot" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "LongShot" } },
+        "de": { "stringUnit": { "state": "translated", "value": "LongShot" } },
+        "es": { "stringUnit": { "state": "translated", "value": "LongShot" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "LongShot" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "LongShot" } }
+      }
+    },
+    "NSPhotoLibraryUsageDescription": {
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "需要访问相册以读取最近截图并拼接为长截图。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "需要存取相簿以讀取最近截圖並拼接為長截圖。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Photo library access is required to read recent screenshots and stitch them into a long image." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "最近のスクリーンショットを読み込んで長い画像に結合するため、写真ライブラリへのアクセスが必要です。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "최근 스크린샷을 불러와 긴 이미지로 병합하려면 사진 보관함 접근 권한이 필요합니다." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "L’accès à la photothèque est requis pour importer vos captures récentes et les assembler." } },
+        "de": { "stringUnit": { "state": "translated", "value": "Zugriff auf die Fotomediathek ist erforderlich, um Screenshots einzulesen und zusammenzufügen." } },
+        "es": { "stringUnit": { "state": "translated", "value": "Se requiere acceso a la fototeca para leer capturas recientes y unirlas en una imagen larga." } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "O acesso à fototeca é necessário para ler capturas recentes e uni-las em uma imagem longa." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Доступ к медиатеке нужен для чтения недавних снимков экрана и их склейки." } }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription": {
+      "localizations": {
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "需要相册写入权限以保存生成的长截图。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "需要相簿寫入權限以儲存產生的長截圖。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Photo library write access is required to save stitched long screenshots." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "作成した長いスクリーンショットを保存するため、写真ライブラリへの書き込み権限が必要です。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "생성된 긴 스크린샷을 저장하려면 사진 보관함 쓰기 권한이 필요합니다." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "L’autorisation d’écriture dans la photothèque est requise pour enregistrer vos captures longues." } },
+        "de": { "stringUnit": { "state": "translated", "value": "Schreibzugriff auf die Fotomediathek ist erforderlich, um erstellte Lang-Screenshots zu speichern." } },
+        "es": { "stringUnit": { "state": "translated", "value": "Se requiere permiso para guardar las capturas largas en tu fototeca." } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "É necessário permitir gravação na fototeca para salvar as capturas longas." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Требуется разрешение на сохранение длинных скриншотов в медиатеку." } }
+      }
+    }
+  },
+  "version": "1.0"
+}

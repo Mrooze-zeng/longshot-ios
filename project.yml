@@ -1,0 +1,100 @@
+name: LongShot
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+  defaultConfig: Debug
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "1.1.2"
+    CURRENT_PROJECT_VERSION: "5"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  LongShotApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: LongShotApp
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.longshot
+        INFOPLIST_FILE: Config/LongShotApp-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/LongShotApp.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    dependencies:
+      - target: LongShotBroadcastExtension
+        embed: true
+      - target: LongShotControlExtension
+        embed: true
+
+  LongShotBroadcastExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: LongShotBroadcastExtension
+      - path: Shared/Core
+      - path: Shared/Stitching
+      - path: Shared/Storage
+      - path: Shared/Resources
+      - path: LongShotApp/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.longshot.broadcast
+        INFOPLIST_FILE: Config/LongShotBroadcastExtension-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/LongShotBroadcastExtension.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  LongShotControlExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: LongShotControlExtension
+      - path: Shared/Core
+      - path: Shared/Storage
+      - path: Shared/Intents
+      - path: Shared/Resources
+      - path: LongShotApp/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.longshot.control
+        INFOPLIST_FILE: Config/LongShotControlExtension-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/LongShotControlExtension.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  LongShotTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: LongShotApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.longshot.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  LongShotApp:
+    build:
+      targets:
+        LongShotApp: all
+        LongShotBroadcastExtension: all
+        LongShotControlExtension: all
+    test:
+      targets:
+        - LongShotTests
