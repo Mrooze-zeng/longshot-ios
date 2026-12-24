@@ -9,6 +9,7 @@ struct TiledLongImageView: View {
     let imageData: Data
     var revisionID: String = ""
     @State private var tiles: [UIImage] = []
+    @State private var imageAspectRatio: CGFloat?
     @State private var isLoading = true
 
     private let tileHeightThreshold = 4000
@@ -26,9 +27,15 @@ struct TiledLongImageView: View {
                         Image(uiImage: tile)
                             .resizable()
                             .scaledToFit()
+                            .aspectRatio(
+                                tile.size.width / max(1, tile.size.height),
+                                contentMode: .fit
+                            )
                             .frame(maxWidth: .infinity)
                     }
                 }
+                .aspectRatio(imageAspectRatio, contentMode: .fit)
+                .frame(maxWidth: .infinity)
             } else if isLoading {
                 ProgressView()
                     .frame(maxWidth: .infinity, minHeight: 260)
@@ -42,14 +49,15 @@ struct TiledLongImageView: View {
             let data = imageData
             let threshold = tileHeightThreshold
             let tileH = tileHeightPx
-            let decoded = await Task.detached(priority: .userInitiated) { () -> [UIImage] in
+            let decoded = await Task.detached(priority: .userInitiated) { () -> (tiles: [UIImage], aspect: CGFloat?) in
                 let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
                 guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary),
                       let cgImage = CGImageSourceCreateImageAtIndex(source, 0, sourceOptions as CFDictionary) else {
-                    return []
+                    return ([], nil)
                 }
+                let aspect = CGFloat(cgImage.width) / CGFloat(max(1, cgImage.height))
                 if cgImage.height <= threshold {
-                    return [UIImage(cgImage: cgImage)]
+                    return ([UIImage(cgImage: cgImage)], aspect)
                 }
                 var result: [UIImage] = []
                 var y = 0
@@ -61,9 +69,10 @@ struct TiledLongImageView: View {
                     }
                     y += h
                 }
-                return result
+                return (result, aspect)
             }.value
-            tiles = decoded
+            imageAspectRatio = decoded.aspect
+            tiles = decoded.tiles
             isLoading = false
         }
     }

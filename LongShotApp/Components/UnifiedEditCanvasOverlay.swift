@@ -374,27 +374,45 @@ enum UnifiedCanvasRenderer {
             }
             ctx.draw(cg, in: CGRect(x: 0, y: 0, width: origW, height: origH))
 
-            var pixelatedCG: CGImage?
-            if editState.redactStyle == .mosaic {
-                let ciContext = CIContext(options: [.cacheIntermediates: false])
-                let ciSource = CIImage(cgImage: cg)
-                let filter = CIFilter.pixellate()
-                filter.inputImage = ciSource
-                filter.scale = max(24, Float(origW) / 28.0)
-                pixelatedCG = filter.outputImage.flatMap { ciContext.createCGImage($0, from: ciSource.extent) }
-            }
+            let ciContext = editState.redactStyle == .mosaic
+                ? CIContext(options: [.cacheIntermediates: false])
+                : nil
+            let mosaicScale = max(24, Float(origW) / 28.0)
 
             for norm in editState.mosaicMasks {
-                let pxX = norm.minX * Double(origW)
-                let pxY = norm.minY * Double(origH)
-                let pxW = norm.width * Double(origW)
-                let pxH = norm.height * Double(origH)
-                let drawRect = CGRect(x: pxX, y: Double(origH) - pxY - pxH, width: pxW, height: pxH)
-                if editState.redactStyle == .mosaic, let pixelatedCG {
-                    ctx.saveGState()
-                    ctx.clip(to: drawRect)
-                    ctx.draw(pixelatedCG, in: CGRect(x: 0, y: 0, width: origW, height: origH))
-                    ctx.restoreGState()
+                let pxX = (norm.minX * Double(origW)).rounded()
+                let pxY = (norm.minY * Double(origH)).rounded()
+                let pxW = max(1, (norm.width * Double(origW)).rounded())
+                let pxH = max(1, (norm.height * Double(origH)).rounded())
+                let clampedX = max(0, min(Double(origW - 1), pxX))
+                let clampedY = max(0, min(Double(origH - 1), pxY))
+                let clampedW = max(1, min(Double(origW) - clampedX, pxW))
+                let clampedH = max(1, min(Double(origH) - clampedY, pxH))
+
+                // CoreGraphics 原点在左下角，转换为 bottom-left 坐标，并直接裁剪局部区域进行马赛克渲染，
+                // 避免超长图超过 CIContext 最大纹理尺寸导致马赛克偏移或失效。
+                let drawRect = CGRect(
+                    x: clampedX,
+                    y: Double(origH) - clampedY - clampedH,
+                    width: clampedW,
+                    height: clampedH
+                )
+                if editState.redactStyle == .mosaic, let ciContext {
+                    let topLeftCrop = CGRect(x: clampedX, y: clampedY, width: clampedW, height: clampedH).integral
+                    if let subCG = cg.cropping(to: topLeftCrop) {
+                        let ciSub = CIImage(cgImage: subCG).clampedToExtent()
+                        let filter = CIFilter.pixellate()
+                        filter.inputImage = ciSub
+                        filter.scale = mosaicScale
+                        filter.center = CGPoint(x: topLeftCrop.width / 2, y: topLeftCrop.height / 2)
+                        let outExtent = CGRect(x: 0, y: 0, width: topLeftCrop.width, height: topLeftCrop.height)
+                        if let pixSub = filter.outputImage.flatMap({ ciContext.createCGImage($0, from: outExtent) }) {
+                            ctx.draw(pixSub, in: drawRect)
+                        } else {
+                            ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+                            ctx.fill(drawRect)
+                        }
+                    }
                 } else {
                     // 纯黑 100% 不透明实心覆盖，彻底丢弃底层像素，不可逆防 AI 还原
                     ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
