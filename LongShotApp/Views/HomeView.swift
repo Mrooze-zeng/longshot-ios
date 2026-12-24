@@ -58,12 +58,12 @@ struct HomeView: View {
                             .fill(.red)
                             .frame(width: 8, height: 8)
                     }
-                    Text(appState.sessionState.status == .recording ? "正在录制 · \(appState.sessionState.frameCount) 帧" : "滚动长截屏")
+                    Text(captureTitle)
                         .font(.title2.weight(.bold))
                         .foregroundStyle(.white)
                 }
 
-                Text("点击右侧圆钮开启录屏，切到目标页面缓慢滑动")
+                Text(captureSubtitle)
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.86))
                     .lineLimit(2)
@@ -98,6 +98,24 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: 22)
                 .stroke(.white.opacity(colorScheme == .dark ? 0.14 : 0.0), lineWidth: 1)
         )
+    }
+
+    private var captureTitle: String {
+        guard appState.sessionState.status == .recording else {
+            return String(localized: "滚动长截屏")
+        }
+        if appState.sessionState.frameCount >= CaptureSessionState.maxFrameCount {
+            return String(localized: "正在录制 · 已达采集上限（\(CaptureSessionState.maxFrameCount) 帧）")
+        }
+        return String(localized: "正在录制 · \(appState.sessionState.frameCount) 帧")
+    }
+
+    private var captureSubtitle: String {
+        if appState.sessionState.status == .recording,
+           appState.sessionState.frameCount >= CaptureSessionState.maxFrameCount {
+            return String(localized: "已达采集上限，请停止录制并返回应用拼接。")
+        }
+        return String(localized: "点击右侧圆钮开启录屏，切到目标页面缓慢滑动")
     }
 
     private var pendingSessionCard: some View {

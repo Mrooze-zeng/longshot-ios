@@ -11,6 +11,8 @@ public enum CaptureStatus: String, Codable, Sendable {
 }
 
 public struct CaptureSessionState: Codable, Sendable, Equatable {
+    public static let maxFrameCount = 80
+
     public var sessionID: String
     public var status: CaptureStatus
     public var frameCount: Int

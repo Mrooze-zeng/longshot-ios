@@ -19,12 +19,14 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
     private var lastSignature: OverlapDetector.GrayscaleSignature?
     private var lastSaveTimestamp: TimeInterval = 0
     private var isProcessingFrame = false
+    private var didReachFrameLimit = false
     private let minSaveInterval: TimeInterval = 0.18
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         settings = store.loadSettings()
         lastSignature = nil
         lastSaveTimestamp = 0
+        didReachFrameLimit = false
 
         let now = Date()
         let sessionID = "rec_\(Int(now.timeIntervalSince1970))"
@@ -137,8 +139,15 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
 
             guard shouldSave else { return }
 
-            let maxFrames = 80
-            guard sessionState.frameCount < maxFrames else { return }
+            guard sessionState.frameCount < CaptureSessionState.maxFrameCount else {
+                if !didReachFrameLimit {
+                    didReachFrameLimit = true
+                    sessionState.updatedAt = Date()
+                    store.saveSessionState(sessionState)
+                    postFrameLimitNotification()
+                }
+                return
+            }
 
             guard let cgImage = ciContext.createCGImage(ciImage, from: rect) else {
                 return
@@ -163,13 +172,29 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
     private func postFinishedNotification(frameCount: Int) {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "长截屏录制完成")
-        content.body = String(localized: "已采集 \(frameCount) 帧，点按立即返回应用自动拼接长图。")
+        content.body = didReachFrameLimit
+            ? String(localized: "已采集 \(frameCount) 帧，达到采集上限，后续画面未保存。点按返回应用拼接当前长图。")
+            : String(localized: "已采集 \(frameCount) 帧，点按立即返回应用自动拼接长图。")
         content.sound = .default
         content.interruptionLevel = .timeSensitive
         content.userInfo = ["action": "stitch-pending"]
 
         let request = UNNotificationRequest(
             identifier: "longshot.finished.\(sessionState.sessionID)",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    private func postFrameLimitNotification() {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "长截屏已达到采集上限")
+        content.body = String(localized: "已采集 \(CaptureSessionState.maxFrameCount) 帧，后续画面未保存。请停止录制并返回应用拼接当前长图。")
+        content.sound = .default
+
+        let request = UNNotificationRequest(
+            identifier: "longshot.frame-limit.\(sessionState.sessionID)",
             content: content,
             trigger: nil
         )

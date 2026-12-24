@@ -370,21 +370,29 @@ public enum ImageStitcher {
         )
     }
 
-    /// 多核并行生成灰度签名：各帧独立、纯计算且无共享可变状态，写入各自索引位置，
-    /// 可显著缩短 30~80 帧录屏拼接的预处理耗时（每帧需完整解码一次 JPEG/PNG）。
+    /// 分批并行生成灰度签名：每批最多 4 帧独立计算并写入各自索引位置，
+    /// 缩短录屏拼接的预处理耗时，同时限制高分辨率源图并发解码造成的内存峰值。
     private static func makeSignaturesConcurrently(
         for images: [CGImage],
         targetWidth: Int
     ) -> [OverlapDetector.GrayscaleSignature?] {
         var results = [OverlapDetector.GrayscaleSignature?](repeating: nil, count: images.count)
         guard !images.isEmpty else { return results }
-        results.withUnsafeMutableBufferPointer { buffer in
-            guard let base = buffer.baseAddress else { return }
-            DispatchQueue.concurrentPerform(iterations: images.count) { index in
-                autoreleasepool {
-                    base[index] = OverlapDetector.makeSignature(from: images[index], targetWidth: targetWidth)
+        let batchSize = 4
+        var batchStart = 0
+        while batchStart < images.count {
+            let batchEnd = min(images.count, batchStart + batchSize)
+            let startIndex = batchStart
+            results.withUnsafeMutableBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return }
+                DispatchQueue.concurrentPerform(iterations: batchEnd - batchStart) { offset in
+                    let index = startIndex + offset
+                    autoreleasepool {
+                        base[index] = OverlapDetector.makeSignature(from: images[index], targetWidth: targetWidth)
+                    }
                 }
             }
+            batchStart = batchEnd
         }
         return results
     }

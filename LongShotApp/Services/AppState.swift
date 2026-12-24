@@ -229,8 +229,15 @@ final class AppState {
             statusMessage = String(localized: "已生成长图并保存到历史记录（\(output.width)×\(output.height) px，\(output.frameCount) 帧）。")
 
             if settings.autoSaveToPhotos {
-                try? await PhotoLibraryService.saveImageDataToPhotos(output.data, fileExtension: output.format.fileExtension)
-                statusMessage = String(localized: "长图已生成并自动保存到相册与历史记录。")
+                do {
+                    try await PhotoLibraryService.saveImageDataToPhotos(
+                        output.data,
+                        fileExtension: output.format.fileExtension
+                    )
+                    statusMessage = String(localized: "长图已生成并自动保存到相册与历史记录。")
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -325,8 +332,16 @@ final class AppState {
             statusMessage = String(localized: "拼接预览已生成（\(output.frameCount) 帧）。")
 
             if settings.autoSaveToPhotos {
-                try? await PhotoLibraryService.saveImageDataToPhotos(output.data, fileExtension: output.format.fileExtension)
                 persistActiveToHistoryIfNeeded()
+                do {
+                    try await PhotoLibraryService.saveImageDataToPhotos(
+                        output.data,
+                        fileExtension: output.format.fileExtension
+                    )
+                    statusMessage = String(localized: "已保存到系统相册。")
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -427,25 +442,16 @@ final class AppState {
 
     // MARK: - Helpers
 
-    /// 并发读取相册所选图片数据（保持原始顺序），并在后台线程完成解码与缩略图生成，避免阻塞主线程
+    /// 按顺序读取相册所选图片并在后台线程解码，降低同时驻留的原始数据量
     private func loadStitchImages(from items: [PhotosPickerItem]) async throws -> [SelectedStitchImage] {
-        let payloads: [Data?] = try await withThrowingTaskGroup(of: (Int, Data?).self) { group in
-            for (index, item) in items.enumerated() {
-                group.addTask {
-                    (index, try await item.loadTransferable(type: Data.self))
-                }
-            }
-            var ordered = [Data?](repeating: nil, count: items.count)
-            for try await (index, data) in group {
-                ordered[index] = data
-            }
-            return ordered
-        }
+        var decoded: [SelectedStitchImage] = []
+        decoded.reserveCapacity(items.count)
 
-        let decoded: [(CGImage, UIImage)] = await Task.detached(priority: .userInitiated) {
-            payloads.compactMap { data -> (CGImage, UIImage)? in
-                guard let data else { return nil }
-                return autoreleasepool {
+        // 逐张取数并解码，避免同时持有整组原始照片 Data 和多张全分辨率解码缓存。
+        for item in items {
+            guard let data = try await item.loadTransferable(type: Data.self) else { continue }
+            let result: (CGImage, UIImage)? = await Task.detached(priority: .userInitiated) {
+                autoreleasepool {
                     guard let uiImage = UIImage(data: data),
                           let cg = uiImage.normalizedCGImage() else {
                         return nil
@@ -456,10 +462,13 @@ final class AppState {
                     let preview = uiImage.preparingThumbnail(of: targetSize) ?? uiImage
                     return (cg, preview)
                 }
+            }.value
+            if let result {
+                decoded.append(SelectedStitchImage(cgImage: result.0, previewImage: result.1))
             }
-        }.value
+        }
 
-        return decoded.map { SelectedStitchImage(cgImage: $0.0, previewImage: $0.1) }
+        return decoded
     }
 
     private func makeTransientRecord(for output: StitchOutput) -> LongShotRecord {
