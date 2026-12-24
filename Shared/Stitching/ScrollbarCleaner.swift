@@ -14,8 +14,8 @@ public enum ScrollbarCleaner {
         let h = image.height
         guard w >= 120, h >= 60 else { return [] }
 
-        // 仅提取右侧约 4.5% 宽度窄条进行扫描，内存占用极小
-        let stripW = min(w, max(28, Int((Double(w) * 0.045).rounded())))
+        // 滚动指示条只有几像素宽，只检查最右侧窄区，避免误判内容边缘。
+        let stripW = min(w, max(20, Int((Double(w) * 0.03).rounded())))
         let stripX = w - stripW
 
         guard let stripCG = image.cropping(to: CGRect(x: stripX, y: 0, width: stripW, height: h)) else {
@@ -44,10 +44,11 @@ public enum ScrollbarCleaner {
         guard ok else { return [] }
 
         let minBarW = max(3, Int((Double(w) * 0.003).rounded()))
-        let maxBarW = max(24, Int((Double(w) * 0.018).rounded()))
+        let maxBarW = max(12, Int((Double(w) * 0.012).rounded()))
         let minBarH = max(20, Int((Double(h) * 0.018).rounded()))
         let maxBarH = Int((Double(h) * 0.96).rounded())
-        let scanStartX = max(5, stripW - Int((Double(w) * 0.034).rounded()))
+        let scanStartX = max(5, stripW - max(18, Int((Double(w) * 0.02).rounded())))
+        let scanEndX = max(scanStartX + 1, stripW - 2)
         let threshold = 10
         let maxGapRows = 4
 
@@ -72,8 +73,8 @@ public enum ScrollbarCleaner {
             let runH = runLastHitY - runStartY + 1
             let runW = runMaxX - runMinX + 1
             if runH >= minBarH && runH <= maxBarH && runW >= minBarW && runW <= maxBarW + 4 {
-                let padX = 3
-                let padY = 4
+                let padX = 1
+                let padY = 2
                 let x0 = max(stripX, stripX + runMinX - padX)
                 let x1 = min(w - 1, stripX + runMaxX + padX)
                 let y0 = max(0, runStartY - padY)
@@ -105,7 +106,7 @@ public enum ScrollbarCleaner {
 
             var rowHitStart = -1
             var rowHitEnd = -1
-            for x in scanStartX..<stripW {
+            for x in scanStartX..<scanEndX {
                 let p = rowOffset + x * 4
                 let diff = (abs(Int(buffer[p]) - refR) + abs(Int(buffer[p + 1]) - refG) + abs(Int(buffer[p + 2]) - refB)) / 3
                 if diff >= threshold {
