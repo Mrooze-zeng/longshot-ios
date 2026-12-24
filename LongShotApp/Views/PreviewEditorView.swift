@@ -16,6 +16,7 @@ struct PreviewEditorView: View {
     @State private var toastMessage: String?
     @State private var showDeleteConfirm = false
     @State private var canvasEditState = UnifiedCanvasEditState()
+    @State private var canvasMode: CanvasEditMode = .view
     @State private var isApplyingCanvasEdits = false
     @State private var draggedItem: AppState.SelectedStitchImage?
     @State private var showReorderStrip = true
@@ -40,15 +41,24 @@ struct PreviewEditorView: View {
                             revisionID: appState.activeRecord?.id ?? ""
                         )
                         .overlay {
-                            UnifiedEditCanvasOverlay(editState: $canvasEditState)
+                            UnifiedEditCanvasOverlay(
+                                editState: $canvasEditState,
+                                mode: canvasMode
+                            )
                         }
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                         .shadow(color: .black.opacity(0.08), radius: 4, y: 1)
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
+                        .padding(.top, 52)
+                        .padding(.bottom, 12)
                     }
+                    .scrollDisabled(canvasMode == .redact)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(.systemGroupedBackground))
+                    .overlay(alignment: .top) {
+                        canvasModeSwitcher
+                            .padding(.top, 8)
+                    }
                     .overlay(alignment: .bottom) {
                         if let toast = toastMessage {
                             HStack(spacing: 8) {
@@ -78,6 +88,12 @@ struct PreviewEditorView: View {
                 } else {
                     ContentUnavailableView("无法预览图片", systemImage: "photo.badge.exclamationmark")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+
+                // 裁剪模式下显示紧凑顶部/底部滑块，方便超长图无需滚到底也能快速裁剪
+                if canvasMode == .crop {
+                    inlineCropSlidersBar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
                 // 仅在产生裁剪或打码修改时自动浮现极简确认条，平时不占用画面空间
@@ -385,6 +401,60 @@ struct PreviewEditorView: View {
         .background(.bar)
     }
 
+    private var canvasModeSwitcher: some View {
+        HStack(spacing: 4) {
+            modePill(.view, title: "浏览", icon: "hand.draw")
+            modePill(.crop, title: "裁剪", icon: "crop")
+            modePill(.redact, title: "打码", icon: "checkerboard.rectangle")
+        }
+        .padding(4)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+    }
+
+    private func modePill(_ mode: CanvasEditMode, title: LocalizedStringKey, icon: String) -> some View {
+        let isSelected = canvasMode == mode
+        return Button {
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.8)) {
+                canvasMode = mode
+            }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(isSelected ? .semibold : .medium))
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(isSelected ? Color.accentColor : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var inlineCropSlidersBar: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text("顶部裁剪")
+                Slider(value: $canvasEditState.topRatio, in: 0...max(0.01, 0.85 - canvasEditState.bottomRatio), step: 0.01)
+                Text("\(Int((canvasEditState.topRatio * 100).rounded()))%")
+                    .monospacedDigit()
+                    .frame(width: 34, alignment: .trailing)
+            }
+            HStack {
+                Text("底部裁剪")
+                Slider(value: $canvasEditState.bottomRatio, in: 0...max(0.01, 0.85 - canvasEditState.topRatio), step: 0.01)
+                Text("\(Int((canvasEditState.bottomRatio * 100).rounded()))%")
+                    .monospacedDigit()
+                    .frame(width: 34, alignment: .trailing)
+            }
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color(.secondarySystemGroupedBackground))
+        .overlay(alignment: .top) { Divider() }
+    }
+
     private var pendingEditBar: some View {
         HStack(spacing: 10) {
             Text(pendingEditSummary)
@@ -479,6 +549,7 @@ struct PreviewEditorView: View {
         appState.activeRecord = updatedRecord
         appState.activeIsPersisted = false
         canvasEditState.reset()
+        canvasMode = .view
         shareURL = appState.activeShareURL()
 
         if showFeedback {

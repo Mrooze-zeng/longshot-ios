@@ -3,6 +3,15 @@ import UIKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
+/// 预览画布内联交互模式（全部在同一画布上完成，无独立弹窗）
+enum CanvasEditMode: String, CaseIterable, Identifiable {
+    case view
+    case crop
+    case redact
+
+    var id: String { rawValue }
+}
+
 /// 统一内联编辑状态（直接作用于预览画布，无需弹出独立裁剪/打码页面）
 struct UnifiedCanvasEditState: Equatable {
     var topRatio: Double = 0
@@ -30,14 +39,15 @@ struct UnifiedCanvasEditState: Equatable {
 }
 
 /// 叠加在长图预览画布上的统一交互层：
-/// - 单指正常滑动：保持 ScrollView 滚动长图
-/// - 拖动四边手柄：直接自由裁剪上下左右边距
-/// - 长按（0.28s）后拖动：直接在图像上框选隐私马赛克区域
+/// - `view` 模式：单指顺畅滚动浏览长图，同时保留已框选的打码/裁剪预览
+/// - `crop` 模式：显示高对比度四边蓝白手柄，直接手指拖拽裁剪上下左右边缘
+/// - `redact` 模式：禁用画布滚动冲突，单指直接拖动即可精准框选马赛克区域
 struct UnifiedEditCanvasOverlay: View {
     @Binding var editState: UnifiedCanvasEditState
+    let mode: CanvasEditMode
+
     @State private var draftStart: CGPoint?
     @State private var draftCurrent: CGPoint?
-    @State private var isRedacting = false
 
     private var activeDraftRect: CGRect? {
         guard let start = draftStart, let current = draftCurrent else { return nil }
@@ -59,50 +69,41 @@ struct UnifiedEditCanvasOverlay: View {
             let cropH = max(28, h * (1.0 - editState.topRatio - editState.bottomRatio))
 
             ZStack(alignment: .topLeading) {
-                // 长按后拖动直接框选打码（不干扰正常单指滚动）
-                Color.clear
-                    .contentShape(Rectangle())
-                    .gesture(
-                        LongPressGesture(minimumDuration: 0.28)
-                            .sequenced(before: DragGesture(minimumDistance: 0))
-                            .onChanged { value in
-                                switch value {
-                                case .first(true):
-                                    break
-                                case .second(true, let drag):
-                                    guard let drag else { return }
-                                    if !isRedacting {
-                                        isRedacting = true
-                                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                        let sx = min(1, max(0, drag.startLocation.x / w))
-                                        let sy = min(1, max(0, drag.startLocation.y / h))
+                // 打码模式：单指直接拖拽框选（无长按延迟，不与滚动冲突）
+                if mode == .redact {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 2)
+                                .onChanged { value in
+                                    if draftStart == nil {
+                                        let sx = min(1, max(0, value.startLocation.x / w))
+                                        let sy = min(1, max(0, value.startLocation.y / h))
                                         draftStart = CGPoint(x: sx, y: sy)
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     }
-                                    let cx = min(1, max(0, drag.location.x / w))
-                                    let cy = min(1, max(0, drag.location.y / h))
+                                    let cx = min(1, max(0, value.location.x / w))
+                                    let cy = min(1, max(0, value.location.y / h))
                                     draftCurrent = CGPoint(x: cx, y: cy)
-                                default:
-                                    break
                                 }
-                            }
-                            .onEnded { _ in
-                                if let rect = activeDraftRect, rect.width > 0.02, rect.height > 0.008 {
-                                    editState.mosaicMasks.append(rect)
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                .onEnded { _ in
+                                    if let rect = activeDraftRect, rect.width > 0.015, rect.height > 0.005 {
+                                        editState.mosaicMasks.append(rect)
+                                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                    }
+                                    draftStart = nil
+                                    draftCurrent = nil
                                 }
-                                isRedacting = false
-                                draftStart = nil
-                                draftCurrent = nil
-                            }
-                    )
+                        )
+                }
 
                 // 已框选的隐私打码预览块
                 ForEach(Array(editState.mosaicMasks.enumerated()), id: \.offset) { _, mask in
                     Rectangle()
-                        .fill(Color.black.opacity(0.66))
+                        .fill(Color.black.opacity(0.68))
                         .overlay(
                             Rectangle()
-                                .stroke(Color.white.opacity(0.85), lineWidth: 1)
+                                .stroke(Color.white.opacity(0.9), lineWidth: 1)
                         )
                         .frame(width: mask.width * w, height: mask.height * h)
                         .offset(x: mask.minX * w, y: mask.minY * h)
@@ -112,7 +113,7 @@ struct UnifiedEditCanvasOverlay: View {
                 // 正在拖拽的马赛克选区
                 if let draft = activeDraftRect {
                     Rectangle()
-                        .fill(Color.accentColor.opacity(0.28))
+                        .fill(Color.accentColor.opacity(0.30))
                         .overlay(
                             Rectangle()
                                 .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
@@ -122,101 +123,99 @@ struct UnifiedEditCanvasOverlay: View {
                         .allowsHitTesting(false)
                 }
 
-                // 裁剪遮罩与边框（仅在拖动产生裁剪时显示暗色遮罩与白框）
-                if editState.hasCropChanges {
-                    Color.black.opacity(0.48)
+                // 裁剪遮罩与边框（裁剪模式下或已有裁剪时显示）
+                if mode == .crop || editState.hasCropChanges {
+                    Color.black.opacity(editState.hasCropChanges ? 0.50 : 0.0)
                         .frame(width: w, height: cropY)
                         .allowsHitTesting(false)
-                    Color.black.opacity(0.48)
+                    Color.black.opacity(editState.hasCropChanges ? 0.50 : 0.0)
                         .frame(width: w, height: max(0, h - cropY - cropH))
                         .offset(y: cropY + cropH)
                         .allowsHitTesting(false)
-                    Color.black.opacity(0.48)
+                    Color.black.opacity(editState.hasCropChanges ? 0.50 : 0.0)
                         .frame(width: cropX, height: cropH)
                         .offset(y: cropY)
                         .allowsHitTesting(false)
-                    Color.black.opacity(0.48)
+                    Color.black.opacity(editState.hasCropChanges ? 0.50 : 0.0)
                         .frame(width: max(0, w - cropX - cropW), height: cropH)
                         .offset(x: cropX + cropW, y: cropY)
                         .allowsHitTesting(false)
 
                     Rectangle()
-                        .stroke(Color.white, lineWidth: 2)
+                        .stroke(mode == .crop ? Color.accentColor : Color.white, lineWidth: mode == .crop ? 2.5 : 1.5)
                         .frame(width: cropW, height: cropH)
                         .offset(x: cropX, y: cropY)
                         .allowsHitTesting(false)
                 }
 
-                // 四边常驻轻量裁剪手柄（无需先点裁剪按钮，拖动任意边缘即可开始裁剪）
-                // 顶部手柄
-                Capsule()
-                    .fill(editState.hasCropChanges ? Color.accentColor : Color.white.opacity(0.92))
-                    .frame(width: min(64, cropW * 0.45), height: 5)
-                    .overlay(Capsule().stroke(Color.black.opacity(0.18), lineWidth: 0.7))
-                    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
-                    .frame(width: max(72, cropW * 0.6), height: 26)
-                    .contentShape(Rectangle())
-                    .offset(x: cropX + (cropW - max(72, cropW * 0.6)) / 2, y: max(-4, cropY - 10))
-                    .gesture(
-                        DragGesture(minimumDistance: 1)
-                            .onChanged { value in
-                                let next = min(max(0, value.location.y / h), max(0, 0.9 - editState.bottomRatio))
-                                editState.topRatio = next
-                            }
-                    )
+                // 裁剪模式：高对比度蓝白四边拖拽手柄
+                if mode == .crop {
+                    cropHandleHorizontal(width: min(84, cropW * 0.55))
+                        .frame(width: max(96, cropW * 0.7), height: 32)
+                        .contentShape(Rectangle())
+                        .offset(x: cropX + (cropW - max(96, cropW * 0.7)) / 2, y: max(-6, cropY - 12))
+                        .gesture(
+                            DragGesture(minimumDistance: 1)
+                                .onChanged { value in
+                                    let next = min(max(0, value.location.y / h), max(0, 0.9 - editState.bottomRatio))
+                                    editState.topRatio = next
+                                }
+                        )
 
-                // 底部手柄
-                Capsule()
-                    .fill(editState.hasCropChanges ? Color.accentColor : Color.white.opacity(0.92))
-                    .frame(width: min(64, cropW * 0.45), height: 5)
-                    .overlay(Capsule().stroke(Color.black.opacity(0.18), lineWidth: 0.7))
-                    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
-                    .frame(width: max(72, cropW * 0.6), height: 26)
-                    .contentShape(Rectangle())
-                    .offset(x: cropX + (cropW - max(72, cropW * 0.6)) / 2, y: min(h - 22, cropY + cropH - 16))
-                    .gesture(
-                        DragGesture(minimumDistance: 1)
-                            .onChanged { value in
-                                let fromBottom = 1.0 - value.location.y / h
-                                editState.bottomRatio = min(max(0, fromBottom), max(0, 0.9 - editState.topRatio))
-                            }
-                    )
+                    cropHandleHorizontal(width: min(84, cropW * 0.55))
+                        .frame(width: max(96, cropW * 0.7), height: 32)
+                        .contentShape(Rectangle())
+                        .offset(x: cropX + (cropW - max(96, cropW * 0.7)) / 2, y: min(h - 26, cropY + cropH - 20))
+                        .gesture(
+                            DragGesture(minimumDistance: 1)
+                                .onChanged { value in
+                                    let fromBottom = 1.0 - value.location.y / h
+                                    editState.bottomRatio = min(max(0, fromBottom), max(0, 0.9 - editState.topRatio))
+                                }
+                        )
 
-                // 左侧手柄
-                Capsule()
-                    .fill(editState.hasCropChanges ? Color.accentColor : Color.white.opacity(0.85))
-                    .frame(width: 5, height: min(52, cropH * 0.35))
-                    .overlay(Capsule().stroke(Color.black.opacity(0.18), lineWidth: 0.7))
-                    .shadow(color: .black.opacity(0.22), radius: 2, x: 1)
-                    .frame(width: 24, height: min(68, cropH * 0.5))
-                    .contentShape(Rectangle())
-                    .offset(x: max(-4, cropX - 8), y: cropY + (cropH - min(68, cropH * 0.5)) / 2)
-                    .gesture(
-                        DragGesture(minimumDistance: 1)
-                            .onChanged { value in
-                                let next = min(max(0, value.location.x / w), max(0, 0.9 - editState.rightRatio))
-                                editState.leftRatio = next
-                            }
-                    )
+                    cropHandleVertical(height: min(64, cropH * 0.45))
+                        .frame(width: 30, height: min(84, cropH * 0.55))
+                        .contentShape(Rectangle())
+                        .offset(x: max(-6, cropX - 10), y: cropY + (cropH - min(84, cropH * 0.55)) / 2)
+                        .gesture(
+                            DragGesture(minimumDistance: 1)
+                                .onChanged { value in
+                                    let next = min(max(0, value.location.x / w), max(0, 0.9 - editState.rightRatio))
+                                    editState.leftRatio = next
+                                }
+                        )
 
-                // 右侧手柄
-                Capsule()
-                    .fill(editState.hasCropChanges ? Color.accentColor : Color.white.opacity(0.85))
-                    .frame(width: 5, height: min(52, cropH * 0.35))
-                    .overlay(Capsule().stroke(Color.black.opacity(0.18), lineWidth: 0.7))
-                    .shadow(color: .black.opacity(0.22), radius: 2, x: -1)
-                    .frame(width: 24, height: min(68, cropH * 0.5))
-                    .contentShape(Rectangle())
-                    .offset(x: min(w - 20, cropX + cropW - 16), y: cropY + (cropH - min(68, cropH * 0.5)) / 2)
-                    .gesture(
-                        DragGesture(minimumDistance: 1)
-                            .onChanged { value in
-                                let fromRight = 1.0 - value.location.x / w
-                                editState.rightRatio = min(max(0, fromRight), max(0, 0.9 - editState.leftRatio))
-                            }
-                    )
+                    cropHandleVertical(height: min(64, cropH * 0.45))
+                        .frame(width: 30, height: min(84, cropH * 0.55))
+                        .contentShape(Rectangle())
+                        .offset(x: min(w - 24, cropX + cropW - 20), y: cropY + (cropH - min(84, cropH * 0.55)) / 2)
+                        .gesture(
+                            DragGesture(minimumDistance: 1)
+                                .onChanged { value in
+                                    let fromRight = 1.0 - value.location.x / w
+                                    editState.rightRatio = min(max(0, fromRight), max(0, 0.9 - editState.leftRatio))
+                                }
+                        )
+                }
             }
         }
+    }
+
+    private func cropHandleHorizontal(width: CGFloat) -> some View {
+        Capsule()
+            .fill(Color.accentColor)
+            .frame(width: width, height: 6)
+            .overlay(Capsule().stroke(Color.white, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.28), radius: 3, y: 1)
+    }
+
+    private func cropHandleVertical(height: CGFloat) -> some View {
+        Capsule()
+            .fill(Color.accentColor)
+            .frame(width: 6, height: height)
+            .overlay(Capsule().stroke(Color.white, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.28), radius: 3, x: 1)
     }
 }
 
@@ -237,7 +236,6 @@ enum UnifiedCanvasRenderer {
         let origW = cg.width
         let origH = cg.height
 
-        // 1. 先应用隐私马赛克遮挡（基于原图归一化坐标）
         if !editState.mosaicMasks.isEmpty {
             let colorSpace = cg.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
                 ?? CGColorSpace(name: CGColorSpace.sRGB)
@@ -284,7 +282,6 @@ enum UnifiedCanvasRenderer {
             }
         }
 
-        // 2. 再应用自由四边裁剪
         if editState.hasCropChanges {
             let cropX = Int((Double(working.width) * editState.leftRatio).rounded())
             let cropY = Int((Double(working.height) * editState.topRatio).rounded())
