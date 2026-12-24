@@ -200,8 +200,8 @@
     /* Showcase Gallery */
     .gallery {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 20px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 14px;
       align-items: start;
     }
     .shot {
@@ -212,6 +212,8 @@
       width: 100%;
       height: auto;
       display: block;
+      border-radius: 16px;
+      box-shadow: var(--shadow);
       transition: transform 0.25s ease;
     }
     .shot:hover img { transform: translateY(-4px); }
@@ -400,28 +402,32 @@
 
     <section id="preview" class="container">
       <div class="section-head">
-        <h2>简洁清爽的界面设计</h2>
+        <h2>真机实拍界面预览</h2>
         <p>三栏极简布局，高频操作一触即达，兼顾深浅色模式与超长图流畅浏览。</p>
       </div>
       <div class="gallery">
         <figure class="shot">
-          <img src="screenshots/home.svg" alt="LongShot 首页界面示意图" width="360" height="740">
-          <figcaption>长截屏首页<small>一键录屏与相册多图导入</small></figcaption>
+          <img src="appstore/screenshot-1-home.png" alt="LongShot 真实首页界面">
+          <figcaption>长截屏首页<small>一键录屏与多图导入</small></figcaption>
         </figure>
         <figure class="shot">
-          <img src="screenshots/control-center.svg" alt="LongShot 控制中心触发示意图" width="360" height="740">
-          <figcaption>下拉控制中心<small>长按屏幕录制 → 选择长截屏录屏 → 开始共享</small></figcaption>
+          <img src="appstore/screenshot-2-control-center.png" alt="LongShot 真实控制中心弹窗">
+          <figcaption>下拉控制中心<small>长按录屏 → 开始共享</small></figcaption>
         </figure>
         <figure class="shot">
-          <img src="screenshots/preview-editor.svg" alt="LongShot 预览编辑示意图" width="360" height="740">
-          <figcaption>预览与实时排序<small>拖动缩略图重拼、裁剪与分段</small></figcaption>
+          <img src="appstore/screenshot-3-editor.png" alt="LongShot 真实预览编辑界面">
+          <figcaption>统一编辑画布<small>浏览 / 裁剪 / 打码</small></figcaption>
         </figure>
         <figure class="shot">
-          <img src="screenshots/privacy-redact.svg" alt="LongShot 隐私打码示意图" width="360" height="740">
-          <figcaption>隐私马赛克打码<small>拖拽框选遮挡敏感信息</small></figcaption>
+          <img src="appstore/screenshot-4-privacy.png" alt="LongShot 真实设置界面">
+          <figcaption>设置与权限<small>单滚动条开关与权限直达</small></figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="appstore/screenshot-5-history.png" alt="LongShot 真实历史记录界面">
+          <figcaption>历史记录<small>格式筛选与存储统计</small></figcaption>
         </figure>
       </div>
-      <p class="note">以上为纯矢量 SVG 界面示意图，实际运行效果以 iOS 真机编译为准。</p>
+      <p class="note">以上均基于 iPhone 真机实拍截图生成。</p>
     </section>
 
     <section id="features" class="container">
@@ -442,13 +448,13 @@
         </article>
         <article class="card">
           <div class="icon-badge" aria-hidden="true">⬒</div>
-          <h3>自由四边裁剪</h3>
-          <p>预览页底部直达裁剪入口，支持上下左右四边直接拖动蓝色手柄，实时显示暗色遮罩与最终像素尺寸。</p>
+          <h3>同画布自由裁剪与复原</h3>
+          <p>顶部胶囊切换「浏览 / 裁剪 / 打码」，拖动四边手柄或快捷滑块即可裁剪，支持分步撤销与一键复原原图。</p>
         </article>
         <article class="card">
           <div class="icon-badge" aria-hidden="true">▦</div>
-          <h3>离线隐私打码</h3>
-          <p>手指拖拽框选收货人、手机号、金额或头像，使用 CoreImage <code>CIPixellate</code> 高清像素马赛克遮挡，支持撤销与清空。</p>
+          <h3>不可逆实心打码</h3>
+          <p>默认采用 100% 不透明纯黑实心块覆盖敏感信息（彻底丢弃底层像素，防 AI 还原），也可按需切换强马赛克模式。</p>
         </article>
         <article class="card">
           <div class="icon-badge" aria-hidden="true">⚡</div>

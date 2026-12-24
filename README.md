@@ -10,19 +10,17 @@
 [![Languages](https://img.shields.io/badge/Languages-10-34C759?style=flat-square)](#-全球通用多语言)
 [![Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-5856D6?style=flat-square)](#-隐私与工程合规)
 
-[官网展示 (GitHub Pages)](https://mrooze-zeng.github.io/longshot-ios/) · [使用方式](#-使用方式) · [构建运行](#-在-macos--xcode-上构建与运行) · [反馈建议](https://github.com/Mrooze-zeng/longshot-ios/issues/new)
+[官网展示 (GitHub Pages)](https://mrooze-zeng.github.io/longshot-ios/) · [隐私政策](https://mrooze-zeng.github.io/longshot-ios/privacy.html) · [使用方式](#-使用方式) · [构建运行](#-在-macos--xcode-上构建与运行) · [反馈建议](https://github.com/Mrooze-zeng/longshot-ios/issues/new)
 
 </div>
 
 ---
 
-## 界面预览
+## 界面预览（真机实拍）
 
-> 以下为纯矢量 **SVG 界面示意图**（体积小、任意分辨率清晰），实际运行效果以 iOS 真机编译为准。
-
-| 首页 | 下拉控制中心触发 | 长图预览与排序 | 隐私马赛克打码 |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/home.svg" alt="LongShot 首页" width="210" /> | <img src="docs/screenshots/control-center.svg" alt="下拉控制中心" width="210" /> | <img src="docs/screenshots/preview-editor.svg" alt="长图预览与编辑" width="210" /> | <img src="docs/screenshots/privacy-redact.svg" alt="隐私打码" width="210" /> |
+| 首页 | 下拉控制中心 | 统一画布编辑 | 隐私与设置 | 历史记录 |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/appstore/screenshot-1-home.png" alt="LongShot 首页" width="170" /> | <img src="docs/appstore/screenshot-2-control-center.png" alt="下拉控制中心" width="170" /> | <img src="docs/appstore/screenshot-3-editor.png" alt="统一预览画布" width="170" /> | <img src="docs/appstore/screenshot-4-privacy.png" alt="设置与权限" width="170" /> | <img src="docs/appstore/screenshot-5-history.png" alt="历史记录" width="170" /> |
 
 ---
 
@@ -35,9 +33,11 @@
   - `ScrollbarCleaner` 自动检测各帧右侧边缘的滚动指示条，仅保留一个，其余通过微小局部修补块线性插值去除（避免整帧拷贝，显著降低内存峰值）。
 - **智能去重与广色域像素对齐**
   - 多波段灰度签名 + 1:1 垂直像素精细对齐，自动剔除重复帧、回弹帧及固定状态栏/导航栏/Home Indicator，保留 Display P3 广色域与 EXIF 方向。
-- **自由四边裁剪 & 隐私马赛克打码**
-  - 预览页底部直达 **「自由裁剪」**，支持上下左右四边直接拖拽蓝色手柄并实时显示输出尺寸（保持原导出格式）。
-  - 内置 **「隐私打码」**（`CIPixellate` 高清像素马赛克），手指拖拽框选敏感信息，支持撤销与清空。
+- **同画布自由裁剪、不可逆打码与撤销复原**
+  - 预览页顶部悬浮胶囊直接切换 **`浏览 | 裁剪 | 打码`**，无独立弹窗：
+    - `裁剪`：四边高对比度蓝白拖拽手柄 + 底部头尾快捷滑块，实时显示目标像素尺寸（保持原导出格式）。
+    - `打码`：锁定滚动单指框选，**默认采用 100% 不透明纯黑实心覆盖**（彻底丢弃底层像素，不可逆防 AI / 超分还原），也支持切换为大块强马赛克。
+  - 支持 **分步撤销（`↶`）**（最多 5 步内存快照）与 **`复原原图`** 一键回到初始截图。
 - **低内存切片预览 & 超长图分段导出**
   - `TiledLongImageView` 对 `> 4000px` 的超长图自动按 `2048px` 切片异步渲染至 `LazyVStack`。
   - 支持按设定高度阈值分段保存至相册，避免在社交/聊天软件中被大幅压缩模糊。
@@ -101,9 +101,10 @@ longshot-ios/
 ## 隐私与工程合规
 
 - 应用内不包含任何网络请求或广告/统计 SDK，所有图片处理均在设备本地离线完成。
-- 已提供 `PrivacyInfo.xcprivacy`，声明 `UserDefaults`（`CA92.1` / `1C8F.1`）及文件时间戳（`C617.1`）等 Required Reason API。
+- 已提供 `PrivacyInfo.xcprivacy`，声明 `UserDefaults`（`CA92.1` / `1C8F.1`）及文件时间戳（`C617.1`）等 Required Reason API，并已配置 `ITSAppUsesNonExemptEncryption = false`。
+- 中英双语隐私政策页面：[docs/privacy.html](docs/privacy.html)（在线访问：https://mrooze-zeng.github.io/longshot-ios/privacy.html）。
 - 仓库内已移除个人 Team ID 与域名标识，统一使用占位符 `com.example.longshot` 与 `group.com.example.longshot`。
-- 已内置 [ci_scripts/ci_post_clone.sh](ci_scripts/ci_post_clone.sh)，Xcode Cloud 每次拉取代码后会自动安装 XcodeGen 并生成 `LongShot.xcodeproj`；在 Workflow **Environment Variables** 中设置以下变量即可自动注入签名配置（无需写入公开仓库）：
+- 已内置 [ci_scripts/ci_post_clone.sh](ci_scripts/ci_post_clone.sh)，Xcode Cloud 每次拉取代码后会自动写入北京时间 **`YYYYMMDDHHmm`** 构建号至 3 个 `Info.plist`、安装 XcodeGen 并生成 `LongShot.xcodeproj`；在 Workflow **Environment Variables** 中设置以下变量即可自动注入签名配置：
   - `APPLE_TEAM_ID`（建议勾选 **Secret**）：你的 10 位 Apple Developer Team ID
   - `APP_BUNDLE_ID`：你的正式 Bundle ID（例如 `com.yourname.longshot`，会自动联动替换扩展 ID、Notification 名与 App Group）
   - `APP_GROUP_ID`（可选）：默认自动推导为 `group.<APP_BUNDLE_ID>`
