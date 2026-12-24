@@ -44,6 +44,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>需要访问相册以读取最近截图并拼接为长截图。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
