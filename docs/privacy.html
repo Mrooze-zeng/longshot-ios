@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>隐私政策 / Privacy Policy — LongShot</title>
+  <link rel="icon" type="image/png" href="screenshots/app-icon.png">
+  <meta name="description" content="LongShot（长截屏）隐私政策：100% 本地离线处理，不收集、不上传、不追踪任何个人数据。">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f6fa;
+      --surface: #ffffff;
+      --border: rgba(15, 23, 42, 0.08);
+      --text: #0f172a;
+      --muted: #556070;
+      --accent: #386bf2;
+      --radius: 20px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0d14;
+        --surface: #151926;
+        --border: rgba(255, 255, 255, 0.10);
+        --text: #f3f4f6;
+        --muted: #a1a8b8;
+        --accent: #5e8bff;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container {
+      width: min(820px, 100% - 32px);
+      margin-inline: auto;
+      padding: 40px 0 64px;
+    }
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 32px;
+      margin-bottom: 24px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 30px;
+      letter-spacing: -0.02em;
+    }
+    h2 {
+      margin: 26px 0 8px;
+      font-size: 19px;
+      letter-spacing: -0.01em;
+    }
+    p, li {
+      font-size: 15px;
+      color: var(--text);
+    }
+    .meta {
+      margin: 0 0 20px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #16a34a;
+      background: rgba(22, 163, 74, 0.12);
+      margin-bottom: 14px;
+    }
+    ul { padding-left: 20px; margin: 8px 0; }
+    li { margin-bottom: 6px; }
+    @media (max-width: 560px) {
+      .card { padding: 22px; }
+      h1 { font-size: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <a class="back" href="index.html">← 返回 LongShot 首页 / Back to Home</a>
+
+    <!-- Chinese -->
+    <article class="card">
+      <div class="badge">100% 本地离线 · 零数据收集</div>
+      <h1>隐私政策（Privacy Policy）</h1>
+      <p class="meta">应用名称：LongShot（长截屏） · 更新日期：2026 年 12 月 24 日</p>
+
+      <p>LongShot 非常重视你的隐私。本应用采用纯本地离线架构设计，<strong>不包含任何广告 SDK、统计 SDK、第三方追踪工具或网络上传功能</strong>。</p>
+
+      <h2>1. 我们收集的信息</h2>
+      <p><strong>不收集任何个人数据。</strong>所有截图识别、重叠对齐、滚动条清理、裁剪、隐私马赛克打码及导出操作均完全在你的设备本地完成，我们无法访问、也不会上传你的任何图片或使用记录。</p>
+
+      <h2>2. 系统权限说明</h2>
+      <ul>
+        <li><strong>相册权限（读取 / 写入）</strong>：仅用于你主动选择多图导入拼接，以及将生成的长截图保存到你的系统相册。</li>
+        <li><strong>屏幕录制广播（ReplayKit）</strong>：仅在你主动开启「长截屏录屏」时于设备本地捕获画面变化帧，用于停止录制后自动拼接长图；临时帧保存在本机 App Group 共享容器中，拼接完成后默认自动清理。</li>
+        <li><strong>通知权限（可选）</strong>：仅用于录屏停止后发送本地完成提醒，方便你点按返回应用自动拼接。</li>
+      </ul>
+
+      <h2>3. Required Reason API 声明</h2>
+      <p>依据 Apple App Store 隐私清单要求（<code>PrivacyInfo.xcprivacy</code>），本应用仅使用以下系统 API：</p>
+      <ul>
+        <li><code>UserDefaults</code>（原因代码 <code>CA92.1</code> / <code>1C8F.1</code>）：用于在主应用与扩展间保存你的本地偏好设置与主题模式。</li>
+        <li>文件时间戳（原因代码 <code>C617.1</code>）：用于管理本地临时录屏帧与历史长截图文件。</li>
+      </ul>
+
+      <h2>4. 联系我们</h2>
+      <p>如对本隐私政策有任何疑问，请通过 <a href="https://github.com/Mrooze-zeng/longshot-ios/issues" target="_blank" rel="noopener">GitHub Issues</a> 联系我们。</p>
+    </article>
+
+    <!-- English -->
+    <article class="card" lang="en">
+      <div class="badge">100% Offline · Zero Data Collection</div>
+      <h1>Privacy Policy</h1>
+      <p class="meta">App: LongShot · Last Updated: December 24, 2026</p>
+
+      <p>LongShot is built with privacy as a core principle. The app works <strong>100% offline</strong> and contains <strong>no ads, no analytics, no third-party tracking SDKs, and no network uploads</strong>.</p>
+
+      <h2>1. Data Collection</h2>
+      <p><strong>We do not collect, store, or transmit any personal data.</strong> All screenshot stitching, overlap detection, scrollbar removal, cropping, mosaic redaction, and export operations happen entirely on your device.</p>
+
+      <h2>2. Permissions We Request</h2>
+      <ul>
+        <li><strong>Photos (Read / Write)</strong>: Used solely when you import screenshots for stitching or save finished long screenshots to your Photo Library.</li>
+        <li><strong>Screen Recording Broadcast (ReplayKit)</strong>: Used only when you actively start a LongShot recording session. Changed frames are cached locally in the device’s App Group container and cleaned up automatically after stitching.</li>
+        <li><strong>Notifications (Optional)</strong>: Used solely to post a local completion alert when recording stops so you can tap to stitch immediately.</li>
+      </ul>
+
+      <h2>3. Required Reason APIs</h2>
+      <p>As declared in our <code>PrivacyInfo.xcprivacy</code> manifest, LongShot only uses:</p>
+      <ul>
+        <li><code>UserDefaults</code> (<code>CA92.1</code> / <code>1C8F.1</code>) to store local preferences and appearance settings across app extensions.</li>
+        <li>File timestamps (<code>C617.1</code>) to manage local temporary recording frames and saved history files.</li>
+      </ul>
+
+      <h2>4. Contact</h2>
+      <p>If you have any questions about this Privacy Policy, please reach out via <a href="https://github.com/Mrooze-zeng/longshot-ios/issues" target="_blank" rel="noopener">GitHub Issues</a>.</p>
+    </article>
+  </main>
+</body>
+</html>
