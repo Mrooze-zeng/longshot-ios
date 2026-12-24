@@ -1,5 +1,4 @@
 import SwiftUI
-import AVKit
 import UserNotifications
 import CoreTelephony
 
@@ -133,13 +132,6 @@ struct SettingsView: View {
                     }
                     LabeledContent("版本", value: appVersionText)
                 }
-
-                if Bundle.main.url(forResource: "longshot-usage-guide", withExtension: "mp4") != nil {
-                    Section("使用步骤演示") {
-                        UsageGuideVideoRow()
-                            .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
-                    }
-                }
             }
             .navigationTitle("设置")
             .onAppear {
@@ -244,58 +236,5 @@ private final class CellularPermissionMonitor {
             }
         }
         onUpdate(cellularData.restrictedState)
-    }
-}
-
-private struct UsageGuideVideoRow: View {
-    @State private var player: AVPlayer?
-    @State private var loopObserver: NSObjectProtocol?
-
-    var body: some View {
-        HStack {
-            Spacer(minLength: 0)
-            if let player {
-                VideoPlayer(player: player)
-                    .aspectRatio(9.0 / 16.0, contentMode: .fit)
-                    .frame(maxWidth: 280, maxHeight: 498)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(.primary.opacity(0.08), lineWidth: 1)
-                    )
-            } else {
-                ProgressView()
-                    .frame(width: 240, height: 426)
-            }
-            Spacer(minLength: 0)
-        }
-        .onAppear {
-            guard player == nil,
-                  let url = Bundle.main.url(forResource: "longshot-usage-guide", withExtension: "mp4") else {
-                return
-            }
-            let avPlayer = AVPlayer(url: url)
-            avPlayer.actionAtItemEnd = .none
-            let observer = NotificationCenter.default.addObserver(
-                forName: .AVPlayerItemDidPlayToEndTime,
-                object: avPlayer.currentItem,
-                queue: .main
-            ) { [weak avPlayer] _ in
-                Task { @MainActor in
-                    avPlayer?.seek(to: .zero)
-                    avPlayer?.play()
-                }
-            }
-            loopObserver = observer
-            player = avPlayer
-        }
-        .onDisappear {
-            player?.pause()
-            if let loopObserver {
-                NotificationCenter.default.removeObserver(loopObserver)
-                self.loopObserver = nil
-            }
-            player = nil
-        }
     }
 }
