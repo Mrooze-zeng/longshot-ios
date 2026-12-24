@@ -129,6 +129,71 @@ public enum ScrollbarCleaner {
         return bestRect
     }
 
+    /// 仅生成覆盖滚动条区域的微小修补图（约数 KB），避免复制整帧大图带来的内存峰值与拷贝开销。
+    /// 返回 `(patchImage, drawRectInTopLeftCoords)`，可直接叠加绘制到目标画布。
+    public static func makeRemovalPatch(in image: CGImage, rect: CGRect) -> (image: CGImage, rect: CGRect)? {
+        let w = image.width
+        let h = image.height
+        let x0 = max(1, min(w - 2, Int(floor(rect.minX))))
+        let x1 = max(x0, min(w - 1, Int(ceil(rect.maxX))))
+        let y0 = max(0, min(h - 1, Int(floor(rect.minY))))
+        let y1 = max(y0, min(h - 1, Int(ceil(rect.maxY))))
+
+        let sampleX0 = max(0, x0 - 2)
+        let sampleX1 = min(w - 1, x1 + 2)
+        let patchW = sampleX1 - sampleX0 + 1
+        let patchH = y1 - y0 + 1
+        guard patchW >= 3, patchH >= 1 else { return nil }
+
+        let sampleRect = CGRect(x: sampleX0, y: y0, width: patchW, height: patchH)
+        guard let subCG = image.cropping(to: sampleRect) else { return nil }
+
+        let bytesPerRow = patchW * 4
+        var buffer = [UInt8](repeating: 0, count: bytesPerRow * patchH)
+        let colorSpace = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
+            ?? CGColorSpace(name: CGColorSpace.sRGB)
+            ?? CGColorSpaceCreateDeviceRGB()
+
+        guard let ctx = CGContext(
+            data: &buffer,
+            width: patchW,
+            height: patchH,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return nil
+        }
+
+        ctx.draw(subCG, in: CGRect(x: 0, y: 0, width: patchW, height: patchH))
+
+        let localStart = x0 - sampleX0
+        let localEnd = x1 - sampleX0
+        let span = max(1, localEnd - localStart)
+        let useRight = sampleX1 > x1
+
+        for y in 0..<patchH {
+            let rowOffset = y * bytesPerRow
+            let lp = rowOffset
+            let rp = rowOffset + (useRight ? (patchW - 1) : 0) * 4
+            let lr = Double(buffer[lp]), lg = Double(buffer[lp + 1]), lb = Double(buffer[lp + 2]), la = Double(buffer[lp + 3])
+            let rr = Double(buffer[rp]), rg = Double(buffer[rp + 1]), rb = Double(buffer[rp + 2]), ra = Double(buffer[rp + 3])
+
+            for lx in localStart...localEnd {
+                let t = useRight ? Double(lx - localStart) / Double(span) : 0.0
+                let p = rowOffset + lx * 4
+                buffer[p] = UInt8(max(0, min(255, (lr * (1 - t) + rr * t).rounded())))
+                buffer[p + 1] = UInt8(max(0, min(255, (lg * (1 - t) + rg * t).rounded())))
+                buffer[p + 2] = UInt8(max(0, min(255, (lb * (1 - t) + rb * t).rounded())))
+                buffer[p + 3] = UInt8(max(0, min(255, (la * (1 - t) + ra * t).rounded())))
+            }
+        }
+
+        guard let patchCG = ctx.makeImage() else { return nil }
+        return (patchCG, sampleRect)
+    }
+
     /// 用左右相邻背景像素线性插值修复指定矩形内的滚动条，返回清理后的图像
     public static func removingIndicator(in image: CGImage, rect: CGRect) -> CGImage? {
         let w = image.width

@@ -327,17 +327,7 @@ public enum ImageStitcher {
                     width: item.image.width,
                     height: max(1, item.image.height - item.sourceCropTop - item.sourceCropBottom)
                 )
-                guard var cropped = item.image.cropping(to: cropRect) else { return }
-
-                // 自动识别并仅保留一个右侧滚动条，去除其余帧上的重复滚动条
-                if settings.keepSingleScrollbar,
-                   let indicatorRect = ScrollbarCleaner.detectIndicatorRect(in: cropped) {
-                    if !keptOneScrollbar {
-                        keptOneScrollbar = true
-                    } else if let cleaned = ScrollbarCleaner.removingIndicator(in: cropped, rect: indicatorRect) {
-                        cropped = cleaned
-                    }
-                }
+                guard let cropped = item.image.cropping(to: cropRect) else { return }
 
                 let drawY = Double(totalHeight - item.destY - item.destHeight) * canvasScale
                 let drawH = Double(item.destHeight) * canvasScale
@@ -345,6 +335,22 @@ public enum ImageStitcher {
                     cropped,
                     in: CGRect(x: 0, y: drawY, width: Double(canvasWidth), height: max(1, drawH))
                 )
+
+                // 自动识别并仅保留一个右侧滚动条：仅生成并叠加微小修补块，避免复制整帧大图
+                if settings.keepSingleScrollbar,
+                   let indicatorRect = ScrollbarCleaner.detectIndicatorRect(in: cropped) {
+                    if !keptOneScrollbar {
+                        keptOneScrollbar = true
+                    } else if let patch = ScrollbarCleaner.makeRemovalPatch(in: cropped, rect: indicatorRect) {
+                        let scaleX = Double(canvasWidth) / Double(max(1, cropped.width))
+                        let scaleY = max(1, drawH) / Double(max(1, cropped.height))
+                        let patchX = patch.rect.minX * scaleX
+                        let patchW = patch.rect.width * scaleX
+                        let patchH = patch.rect.height * scaleY
+                        let patchY = drawY + Double(cropped.height - Int(patch.rect.maxY)) * scaleY
+                        context.draw(patch.image, in: CGRect(x: patchX, y: patchY, width: patchW, height: patchH))
+                    }
+                }
             }
         }
 

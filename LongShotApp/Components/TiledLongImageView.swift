@@ -7,11 +7,16 @@ import ImageIO
 /// 避免一次性解码超大位图导致内存峰值过高。
 struct TiledLongImageView: View {
     let imageData: Data
+    var revisionID: String = ""
     @State private var tiles: [UIImage] = []
     @State private var isLoading = true
 
     private let tileHeightThreshold = 4000
     private let tileHeightPx = 2048
+
+    private var taskKey: String {
+        revisionID.isEmpty ? "\(imageData.count)" : "\(revisionID)-\(imageData.count)"
+    }
 
     var body: some View {
         Group {
@@ -32,14 +37,15 @@ struct TiledLongImageView: View {
                     .frame(maxWidth: .infinity, minHeight: 260)
             }
         }
-        .task(id: imageData.count) {
+        .task(id: taskKey) {
             isLoading = true
             let data = imageData
             let threshold = tileHeightThreshold
             let tileH = tileHeightPx
             let decoded = await Task.detached(priority: .userInitiated) { () -> [UIImage] in
-                guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                      let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+                guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary),
+                      let cgImage = CGImageSourceCreateImageAtIndex(source, 0, sourceOptions as CFDictionary) else {
                     return []
                 }
                 if cgImage.height <= threshold {

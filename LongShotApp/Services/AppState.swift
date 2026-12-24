@@ -188,12 +188,13 @@ final class AppState {
         defer { isProcessing = false }
 
         do {
-            var images: [CGImage] = []
-            for url in urls {
-                if let img = UIImage(contentsOfFile: url.path)?.normalizedCGImage() {
-                    images.append(img)
+            let images: [CGImage] = await Task.detached(priority: .userInitiated) {
+                urls.compactMap { url in
+                    autoreleasepool {
+                        UIImage(contentsOfFile: url.path)?.normalizedCGImage()
+                    }
                 }
-            }
+            }.value
             guard !images.isEmpty else {
                 throw ImageStitcherError.invalidImage
             }
@@ -412,7 +413,7 @@ final class AppState {
     }
 
     var totalHistoryBytes: Int64 {
-        store.totalHistoryBytes()
+        history.reduce(0) { $0 + $1.fileSizeBytes }
     }
 
     @discardableResult
@@ -482,23 +483,5 @@ final class AppState {
                 trimBroadcastTransitionFrames: trimBroadcastTransitionFrames
             )
         }.value
-    }
-
-    private func persistOutput(_ output: StitchOutput) throws -> LongShotRecord {
-        let fileName = "longshot_\(Int(Date().timeIntervalSince1970 * 1000)).\(output.format.fileExtension)"
-        let url = store.outputURL(for: fileName)
-        try output.data.write(to: url, options: .atomic)
-
-        let record = LongShotRecord(
-            fileName: fileName,
-            width: output.width,
-            height: output.height,
-            frameCount: output.frameCount,
-            format: output.format,
-            fileSizeBytes: Int64(output.data.count)
-        )
-        store.appendRecord(record)
-        history = store.loadHistory()
-        return record
     }
 }

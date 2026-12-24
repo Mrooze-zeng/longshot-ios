@@ -36,7 +36,10 @@ struct PreviewEditorView: View {
             VStack(spacing: 0) {
                 if let data = appState.activeImageData {
                     ScrollView(.vertical, showsIndicators: true) {
-                        TiledLongImageView(imageData: data)
+                        TiledLongImageView(
+                            imageData: data,
+                            revisionID: appState.activeRecord?.id ?? ""
+                        )
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                             .shadow(color: .black.opacity(0.08), radius: 4, y: 1)
                             .padding(.horizontal, 6)

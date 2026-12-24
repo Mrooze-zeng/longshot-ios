@@ -35,6 +35,7 @@ final class ThumbnailCache: @unchecked Sendable {
         let image: UIImage? = await Task.detached(priority: .utility) {
             let options: [CFString: Any] = [
                 kCGImageSourceShouldCache: false,
+                kCGImageSourceShouldCacheImmediately: true,
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
