@@ -15,15 +15,14 @@ struct PreviewEditorView: View {
     @State private var copiedSuccess = false
     @State private var toastMessage: String?
     @State private var showDeleteConfirm = false
-    @State private var showCropSheet = false
-    @State private var showRedactSheet = false
+    @State private var canvasEditState = UnifiedCanvasEditState()
+    @State private var isApplyingCanvasEdits = false
     @State private var draggedItem: AppState.SelectedStitchImage?
     @State private var showReorderStrip = true
     @State private var shareURL: URL?
     @State private var appendPhotoItems: [PhotosPickerItem] = []
 
     private var hasToolbarMenuItems: Bool {
-        appState.activeImageData != nil ||
         !appState.lastSourceItems.isEmpty ||
         appState.canSplitActive ||
         (appState.activeIsPersisted && appState.activeRecord != nil)
@@ -40,10 +39,13 @@ struct PreviewEditorView: View {
                             imageData: data,
                             revisionID: appState.activeRecord?.id ?? ""
                         )
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .shadow(color: .black.opacity(0.08), radius: 4, y: 1)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 4)
+                        .overlay {
+                            UnifiedEditCanvasOverlay(editState: $canvasEditState)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .shadow(color: .black.opacity(0.08), radius: 4, y: 1)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(.systemGroupedBackground))
@@ -78,6 +80,12 @@ struct PreviewEditorView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
+                // 仅在产生裁剪或打码修改时自动浮现极简确认条，平时不占用画面空间
+                if canvasEditState.hasChanges {
+                    pendingEditBar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+
                 // 预览页内直接手指拖动排序 & 继续添加新图的横向缩略图栏（多图导入时展示）
                 if showReorderStrip && !state.lastSourceItems.isEmpty {
                     reorderFilmstrip(items: $state.lastSourceItems)
@@ -102,46 +110,6 @@ struct PreviewEditorView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showCropSheet) {
-                if let data = appState.activeImageData {
-                    let targetFormat = appState.activeRecord?.format ?? appState.settings.outputFormat
-                    ImageCropSheetView(sourceData: data, outputFormat: targetFormat) { newData, newW, newH in
-                        let updatedRecord = LongShotRecord(
-                            fileName: "longshot_\(Int(Date().timeIntervalSince1970 * 1000)).\(targetFormat.fileExtension)",
-                            width: newW,
-                            height: newH,
-                            frameCount: appState.activeRecord?.frameCount ?? 1,
-                            format: targetFormat,
-                            fileSizeBytes: Int64(newData.count)
-                        )
-                        appState.activeImageData = newData
-                        appState.activeRecord = updatedRecord
-                        appState.activeIsPersisted = false
-                        shareURL = appState.activeShareURL()
-                        showToast(String(localized: "已应用裁剪"))
-                    }
-                }
-            }
-            .sheet(isPresented: $showRedactSheet) {
-                if let data = appState.activeImageData {
-                    PrivacyRedactSheetView(sourceData: data) { newData in
-                        let prev = appState.activeRecord
-                        let updatedRecord = LongShotRecord(
-                            fileName: "longshot_\(Int(Date().timeIntervalSince1970 * 1000)).png",
-                            width: prev?.width ?? 0,
-                            height: prev?.height ?? 0,
-                            frameCount: prev?.frameCount ?? 1,
-                            format: .png,
-                            fileSizeBytes: Int64(newData.count)
-                        )
-                        appState.activeImageData = newData
-                        appState.activeRecord = updatedRecord
-                        appState.activeIsPersisted = false
-                        shareURL = appState.activeShareURL()
-                        showToast(String(localized: "已应用隐私打码"))
-                    }
-                }
-            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("关闭") { dismiss() }
@@ -149,18 +117,6 @@ struct PreviewEditorView: View {
                 if hasToolbarMenuItems {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
-                            if appState.activeImageData != nil {
-                                Button {
-                                    showCropSheet = true
-                                } label: {
-                                    Label("自由裁剪", systemImage: "crop")
-                                }
-                                Button {
-                                    showRedactSheet = true
-                                } label: {
-                                    Label("隐私打码", systemImage: "checkerboard.rectangle")
-                                }
-                            }
                             if !appState.lastSourceItems.isEmpty {
                                 Button {
                                     withAnimation(.easeInOut(duration: 0.2)) { showReorderStrip.toggle() }
@@ -338,6 +294,9 @@ struct PreviewEditorView: View {
                 guard !isSaving else { return }
                 isSaving = true
                 Task {
+                    if canvasEditState.hasChanges {
+                        await commitCanvasEdits(showFeedback: false)
+                    }
                     let ok = await appState.saveActiveToPhotos()
                     isSaving = false
                     if ok {
@@ -382,15 +341,18 @@ struct PreviewEditorView: View {
             .disabled(isSaving)
 
             Button {
-                if let data = appState.activeImageData, let img = UIImage(data: data) {
-                    UIPasteboard.general.image = img
-                    appState.statusMessage = String(localized: "已复制长截图到剪贴板。")
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
-                        copiedSuccess = true
+                Task {
+                    if canvasEditState.hasChanges {
+                        await commitCanvasEdits(showFeedback: false)
                     }
-                    showToast("已复制到剪贴板")
-                    Task {
+                    if let data = appState.activeImageData, let img = UIImage(data: data) {
+                        UIPasteboard.general.image = img
+                        appState.statusMessage = String(localized: "已复制长截图到剪贴板。")
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                            copiedSuccess = true
+                        }
+                        showToast("已复制到剪贴板")
                         try? await Task.sleep(for: .seconds(2))
                         withAnimation(.easeInOut(duration: 0.2)) {
                             copiedSuccess = false
@@ -408,18 +370,6 @@ struct PreviewEditorView: View {
             .tint(copiedSuccess ? .green : .primary)
             .controlSize(.regular)
 
-            if appState.activeImageData != nil {
-                Button {
-                    showCropSheet = true
-                } label: {
-                    Image(systemName: "crop")
-                        .font(.subheadline)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-                .accessibilityLabel("自由裁剪")
-            }
-
             if let shareURL {
                 ShareLink(item: shareURL) {
                     Label("分享", systemImage: "square.and.arrow.up")
@@ -433,6 +383,108 @@ struct PreviewEditorView: View {
         .padding(.top, 8)
         .padding(.bottom, 6)
         .background(.bar)
+    }
+
+    private var pendingEditBar: some View {
+        HStack(spacing: 10) {
+            Text(pendingEditSummary)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Spacer()
+
+            if !canvasEditState.mosaicMasks.isEmpty {
+                Button("撤销") {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        _ = canvasEditState.mosaicMasks.popLast()
+                    }
+                }
+                .font(.caption.weight(.medium))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            Button("重置") {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    canvasEditState.reset()
+                }
+            }
+            .font(.caption.weight(.medium))
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
+            Button {
+                Task { await commitCanvasEdits(showFeedback: true) }
+            } label: {
+                if isApplyingCanvasEdits {
+                    ProgressView().controlSize(.mini).tint(.white)
+                } else {
+                    Text("应用")
+                        .font(.caption.weight(.semibold))
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .disabled(isApplyingCanvasEdits)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color(.secondarySystemGroupedBackground))
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private var pendingEditSummary: String {
+        guard let record = appState.activeRecord else { return "" }
+        let outW = max(1, Int((Double(record.width) * max(0.05, 1.0 - canvasEditState.leftRatio - canvasEditState.rightRatio)).rounded()))
+        let outH = max(1, Int((Double(record.height) * max(0.05, 1.0 - canvasEditState.topRatio - canvasEditState.bottomRatio)).rounded()))
+        if !canvasEditState.mosaicMasks.isEmpty {
+            return "\(outW)×\(outH) · \(canvasEditState.mosaicMasks.count) 处打码"
+        }
+        return "\(outW)×\(outH) px"
+    }
+
+    private func commitCanvasEdits(showFeedback: Bool) async {
+        guard canvasEditState.hasChanges,
+              let data = appState.activeImageData else {
+            return
+        }
+        isApplyingCanvasEdits = true
+        let snapshot = canvasEditState
+        let targetFormat = appState.activeRecord?.format ?? appState.settings.outputFormat
+        let frameCount = appState.activeRecord?.frameCount ?? 1
+        let quality = appState.settings.compressionQuality
+
+        let result = await Task.detached(priority: .userInitiated) {
+            UnifiedCanvasRenderer.apply(
+                sourceData: data,
+                editState: snapshot,
+                outputFormat: targetFormat,
+                quality: quality
+            )
+        }.value
+
+        isApplyingCanvasEdits = false
+        guard let result else { return }
+
+        let updatedRecord = LongShotRecord(
+            fileName: "longshot_\(Int(Date().timeIntervalSince1970 * 1000)).\(targetFormat.fileExtension)",
+            width: result.width,
+            height: result.height,
+            frameCount: frameCount,
+            format: targetFormat,
+            fileSizeBytes: Int64(result.data.count)
+        )
+        appState.activeImageData = result.data
+        appState.activeRecord = updatedRecord
+        appState.activeIsPersisted = false
+        canvasEditState.reset()
+        shareURL = appState.activeShareURL()
+
+        if showFeedback {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            showToast(String(localized: "已应用编辑"))
+        }
     }
 
     private func showToast(_ message: String) {
