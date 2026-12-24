@@ -51,8 +51,13 @@ struct TiledLongImageView: View {
             let tileH = tileHeightPx
             let decoded = await Task.detached(priority: .userInitiated) { () -> (tiles: [UIImage], aspect: CGFloat?) in
                 let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+                // 在后台线程一次性完成解码，避免首帧渲染时在主线程同步解码大图造成卡顿
+                let decodeOptions: [CFString: Any] = [
+                    kCGImageSourceShouldCache: true,
+                    kCGImageSourceShouldCacheImmediately: true
+                ]
                 guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary),
-                      let cgImage = CGImageSourceCreateImageAtIndex(source, 0, sourceOptions as CFDictionary) else {
+                      let cgImage = CGImageSourceCreateImageAtIndex(source, 0, decodeOptions as CFDictionary) else {
                     return ([], nil)
                 }
                 let aspect = CGFloat(cgImage.width) / CGFloat(max(1, cgImage.height))

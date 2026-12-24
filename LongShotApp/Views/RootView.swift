@@ -38,9 +38,6 @@ struct RootView: View {
         .fullScreenCover(isPresented: $state.showPreviewSheet) {
             PreviewEditorView()
         }
-        .fullScreenCover(isPresented: $state.showReorderSheet) {
-            ImageReorderView()
-        }
         .alert(
             "提示",
             isPresented: Binding(

@@ -151,13 +151,7 @@ public final class AppGroupStore: @unchecked Sendable {
     }
 
     public func loadHistory() -> [LongShotRecord] {
-        withLock {
-            guard let data = try? Data(contentsOf: historyFileURL),
-                  let items = try? decoder.decode([LongShotRecord].self, from: data) else {
-                return []
-            }
-            return items.sorted { $0.createdAt > $1.createdAt }
-        }
+        withLock { loadHistoryUnlocked() }
     }
 
     public func appendRecord(_ record: LongShotRecord) {
@@ -188,10 +182,6 @@ public final class AppGroupStore: @unchecked Sendable {
         }
     }
 
-    public func totalHistoryBytes() -> Int64 {
-        loadHistory().reduce(0) { $0 + $1.fileSizeBytes }
-    }
-
     private func loadHistoryUnlocked() -> [LongShotRecord] {
         guard let data = try? Data(contentsOf: historyFileURL),
               let items = try? decoder.decode([LongShotRecord].self, from: data) else {
@@ -203,11 +193,5 @@ public final class AppGroupStore: @unchecked Sendable {
     private func saveHistoryUnlocked(_ records: [LongShotRecord]) {
         guard let data = try? encoder.encode(records) else { return }
         try? data.write(to: historyFileURL, options: .atomic)
-    }
-
-    public func latestOutputURL() -> URL? {
-        guard let first = loadHistory().first else { return nil }
-        let url = outputURL(for: first.fileName)
-        return fileManager.fileExists(atPath: url.path) ? url : nil
     }
 }

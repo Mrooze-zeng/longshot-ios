@@ -92,7 +92,7 @@ struct HistoryView: View {
                 Button("取消", role: .cancel) {}
             }
             .refreshable {
-                appState.refreshSessionState()
+                appState.reloadHistory()
             }
         }
     }

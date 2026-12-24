@@ -80,11 +80,9 @@ public enum ImageStitcher {
             )
         }
 
-        // 1. 生成 160px 高清晰灰度签名（抗锯齿，用于多帧固定栏识别与粗搜）
+        // 1. 多核并行生成 160px 高清晰灰度签名（抗锯齿，用于多帧固定栏识别与粗搜）
         var workingImages = images
-        var workingSignatures: [OverlapDetector.GrayscaleSignature?] = workingImages.map {
-            OverlapDetector.makeSignature(from: $0, targetWidth: 160)
-        }
+        var workingSignatures = makeSignaturesConcurrently(for: workingImages, targetWidth: 160)
 
         // 2. 录屏模式下，自动剔除首尾非滚动过渡帧（如刚启动录屏时的长截屏 App、桌面、控制中心）
         if trimBroadcastTransitionFrames && workingImages.count >= 3 {
@@ -370,6 +368,25 @@ public enum ImageStitcher {
             frameCount: usedFrames,
             format: settings.outputFormat
         )
+    }
+
+    /// 多核并行生成灰度签名：各帧独立、纯计算且无共享可变状态，写入各自索引位置，
+    /// 可显著缩短 30~80 帧录屏拼接的预处理耗时（每帧需完整解码一次 JPEG/PNG）。
+    private static func makeSignaturesConcurrently(
+        for images: [CGImage],
+        targetWidth: Int
+    ) -> [OverlapDetector.GrayscaleSignature?] {
+        var results = [OverlapDetector.GrayscaleSignature?](repeating: nil, count: images.count)
+        guard !images.isEmpty else { return results }
+        results.withUnsafeMutableBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            DispatchQueue.concurrentPerform(iterations: images.count) { index in
+                autoreleasepool {
+                    base[index] = OverlapDetector.makeSignature(from: images[index], targetWidth: targetWidth)
+                }
+            }
+        }
+        return results
     }
 
     private static func createCanvasContext(

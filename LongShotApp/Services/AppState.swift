@@ -38,11 +38,7 @@ final class AppState {
             lhs.id == rhs.id
         }
     }
-    var pendingReorderImages: [SelectedStitchImage] = []
-    var showReorderSheet = false
 
-    /// 供重拼使用的当前输入图片（仅内存保留最近一次操作）
-    private var lastSourceImages: [CGImage] = []
     /// 供预览页内直接拖拽排序的源图队列
     var lastSourceItems: [SelectedStitchImage] = []
 
@@ -97,6 +93,7 @@ final class AppState {
         )
     }
 
+    /// 仅刷新录屏会话状态（录制中每采集一帧都会触发，保持轻量，不重复解码历史记录 JSON）
     func refreshSessionState() {
         var loaded = store.loadSessionState()
         // 若待拼接缓存文件已被删除，自动复位为 idle
@@ -105,8 +102,17 @@ final class AppState {
             loaded = .idle
             store.saveSessionState(.idle)
         }
-        sessionState = loaded
-        history = store.loadHistory()
+        if loaded != sessionState {
+            sessionState = loaded
+        }
+    }
+
+    /// 从共享容器重新读取历史记录（快捷指令等外部入口可能在后台写入新记录）
+    func reloadHistory() {
+        let loaded = store.loadHistory()
+        if loaded != history {
+            history = loaded
+        }
     }
 
     func updateSettings(_ newSettings: StitchSettings) {
@@ -118,6 +124,7 @@ final class AppState {
 
     func handleSceneActive() {
         refreshSessionState()
+        reloadHistory()
 
         let trigger = store.consumePendingTrigger()
         switch trigger {
@@ -199,7 +206,6 @@ final class AppState {
                 throw ImageStitcherError.invalidImage
             }
 
-            lastSourceImages = images
             lastSourceItems = []
             let output = try await runStitch(
                 images: images,
@@ -249,18 +255,7 @@ final class AppState {
         defer { isProcessing = false }
 
         do {
-            var loaded: [SelectedStitchImage] = []
-            for item in items {
-                if let data = try await item.loadTransferable(type: Data.self),
-                   let uiImage = UIImage(data: data),
-                   let cg = uiImage.normalizedCGImage() {
-                    let previewMaxW: CGFloat = 600
-                    let aspect = uiImage.size.width > 0 ? uiImage.size.height / uiImage.size.width : 1
-                    let targetSize = CGSize(width: previewMaxW, height: max(1, previewMaxW * aspect))
-                    let preview = uiImage.preparingThumbnail(of: targetSize) ?? uiImage
-                    loaded.append(SelectedStitchImage(cgImage: cg, previewImage: preview))
-                }
-            }
+            let loaded = try await loadStitchImages(from: items)
             guard !loaded.isEmpty else {
                 throw ImageStitcherError.invalidImage
             }
@@ -280,18 +275,7 @@ final class AppState {
         defer { isProcessing = false }
 
         do {
-            var loaded: [SelectedStitchImage] = []
-            for item in items {
-                if let data = try await item.loadTransferable(type: Data.self),
-                   let uiImage = UIImage(data: data),
-                   let cg = uiImage.normalizedCGImage() {
-                    let previewMaxW: CGFloat = 600
-                    let aspect = uiImage.size.width > 0 ? uiImage.size.height / uiImage.size.width : 1
-                    let targetSize = CGSize(width: previewMaxW, height: max(1, previewMaxW * aspect))
-                    let preview = uiImage.preparingThumbnail(of: targetSize) ?? uiImage
-                    loaded.append(SelectedStitchImage(cgImage: cg, previewImage: preview))
-                }
-            }
+            let loaded = try await loadStitchImages(from: items)
             guard !loaded.isEmpty else {
                 throw ImageStitcherError.invalidImage
             }
@@ -312,7 +296,6 @@ final class AppState {
         defer { isProcessing = false }
 
         do {
-            lastSourceImages = images
             let output = try await runStitch(images: images, settings: settings)
             let previewRecord = makeTransientRecord(for: output)
             activeRecord = previewRecord
@@ -325,21 +308,19 @@ final class AppState {
     }
 
     /// 按用户排序后的图片顺序执行智能拼接
-    func stitchOrderedImages(_ images: [CGImage]) async {
+    private func stitchOrderedImages(_ images: [CGImage]) async {
         guard !images.isEmpty else { return }
         isProcessing = true
         statusMessage = String(localized: "正在智能识别重叠并拼接 \(images.count) 张图片…")
         defer { isProcessing = false }
 
         do {
-            lastSourceImages = images
             let output = try await runStitch(images: images, settings: settings)
             let previewRecord = makeTransientRecord(for: output)
 
             activeRecord = previewRecord
             activeImageData = output.data
             activeIsPersisted = false
-            pendingReorderImages = []
             showPreviewSheet = true
             statusMessage = String(localized: "拼接预览已生成（\(output.frameCount) 帧）。")
 
@@ -391,7 +372,6 @@ final class AppState {
             errorMessage = String(localized: "文件不存在或已被移除。")
             return
         }
-        lastSourceImages = []
         lastSourceItems = []
         activeRecord = record
         activeImageData = data
@@ -402,7 +382,7 @@ final class AppState {
     func deleteRecord(_ record: LongShotRecord) {
         ThumbnailCache.shared.remove(for: record.fileName)
         store.deleteRecord(record)
-        history = store.loadHistory()
+        history.removeAll { $0.id == record.id }
     }
 
     func clearAllHistory() {
@@ -438,11 +418,49 @@ final class AppState {
         }
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(record.fileName)
-        try? data.write(to: tempURL, options: .atomic)
+        // 文件名含毫秒时间戳，同一记录只需写入一次，避免重复在主线程写大文件
+        if !FileManager.default.fileExists(atPath: tempURL.path) {
+            try? data.write(to: tempURL, options: .atomic)
+        }
         return tempURL
     }
 
     // MARK: - Helpers
+
+    /// 并发读取相册所选图片数据（保持原始顺序），并在后台线程完成解码与缩略图生成，避免阻塞主线程
+    private func loadStitchImages(from items: [PhotosPickerItem]) async throws -> [SelectedStitchImage] {
+        let payloads: [Data?] = try await withThrowingTaskGroup(of: (Int, Data?).self) { group in
+            for (index, item) in items.enumerated() {
+                group.addTask {
+                    (index, try await item.loadTransferable(type: Data.self))
+                }
+            }
+            var ordered = [Data?](repeating: nil, count: items.count)
+            for try await (index, data) in group {
+                ordered[index] = data
+            }
+            return ordered
+        }
+
+        let decoded: [(CGImage, UIImage)] = await Task.detached(priority: .userInitiated) {
+            payloads.compactMap { data -> (CGImage, UIImage)? in
+                guard let data else { return nil }
+                return autoreleasepool {
+                    guard let uiImage = UIImage(data: data),
+                          let cg = uiImage.normalizedCGImage() else {
+                        return nil
+                    }
+                    let previewMaxW: CGFloat = 600
+                    let aspect = uiImage.size.width > 0 ? uiImage.size.height / uiImage.size.width : 1
+                    let targetSize = CGSize(width: previewMaxW, height: max(1, previewMaxW * aspect))
+                    let preview = uiImage.preparingThumbnail(of: targetSize) ?? uiImage
+                    return (cg, preview)
+                }
+            }
+        }.value
+
+        return decoded.map { SelectedStitchImage(cgImage: $0.0, previewImage: $0.1) }
+    }
 
     private func makeTransientRecord(for output: StitchOutput) -> LongShotRecord {
         let fileName = "longshot_\(Int(Date().timeIntervalSince1970 * 1000)).\(output.format.fileExtension)"
@@ -467,7 +485,7 @@ final class AppState {
             return
         }
         store.appendRecord(record)
-        history = store.loadHistory()
+        reloadHistory()
         activeIsPersisted = true
     }
 
