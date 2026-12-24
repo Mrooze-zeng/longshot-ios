@@ -12,14 +12,24 @@ enum CanvasEditMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// 打码遮挡方式：默认 `solid` 纯黑实心覆盖，彻底丢弃底层像素，防止 AI/超分算法还原
+enum RedactStyle: String, CaseIterable, Identifiable {
+    case solid
+    case mosaic
+
+    var id: String { rawValue }
+}
+
 /// 统一内联编辑状态（直接作用于预览画布，无需弹出独立裁剪/打码页面）
 struct UnifiedCanvasEditState: Equatable {
     var topRatio: Double = 0
     var bottomRatio: Double = 0
     var leftRatio: Double = 0
     var rightRatio: Double = 0
-    /// 归一化（0...1）马赛克打码区域列表
+    /// 归一化（0...1）打码区域列表
     var mosaicMasks: [CGRect] = []
+    /// 默认使用不可逆纯色实心块覆盖
+    var redactStyle: RedactStyle = .solid
 
     var hasCropChanges: Bool {
         topRatio > 0.002 || bottomRatio > 0.002 || leftRatio > 0.002 || rightRatio > 0.002
@@ -97,13 +107,13 @@ struct UnifiedEditCanvasOverlay: View {
                         )
                 }
 
-                // 已框选的隐私打码预览块
+                // 已框选的隐私打码预览块（实心模式完全不透明，所见即所得）
                 ForEach(Array(editState.mosaicMasks.enumerated()), id: \.offset) { _, mask in
                     Rectangle()
-                        .fill(Color.black.opacity(0.68))
+                        .fill(editState.redactStyle == .solid ? Color.black : Color.black.opacity(0.68))
                         .overlay(
                             Rectangle()
-                                .stroke(Color.white.opacity(0.9), lineWidth: 1)
+                                .stroke(Color.white.opacity(editState.redactStyle == .solid ? 0.35 : 0.9), lineWidth: 1)
                         )
                         .frame(width: mask.width * w, height: mask.height * h)
                         .offset(x: mask.minX * w, y: mask.minY * h)
@@ -254,12 +264,15 @@ enum UnifiedCanvasRenderer {
             }
             ctx.draw(cg, in: CGRect(x: 0, y: 0, width: origW, height: origH))
 
-            let ciContext = CIContext(options: [.cacheIntermediates: false])
-            let ciSource = CIImage(cgImage: cg)
-            let filter = CIFilter.pixellate()
-            filter.inputImage = ciSource
-            filter.scale = max(16, Float(origW) / 40.0)
-            let pixelatedCG = filter.outputImage.flatMap { ciContext.createCGImage($0, from: ciSource.extent) }
+            var pixelatedCG: CGImage?
+            if editState.redactStyle == .mosaic {
+                let ciContext = CIContext(options: [.cacheIntermediates: false])
+                let ciSource = CIImage(cgImage: cg)
+                let filter = CIFilter.pixellate()
+                filter.inputImage = ciSource
+                filter.scale = max(24, Float(origW) / 28.0)
+                pixelatedCG = filter.outputImage.flatMap { ciContext.createCGImage($0, from: ciSource.extent) }
+            }
 
             for norm in editState.mosaicMasks {
                 let pxX = norm.minX * Double(origW)
@@ -267,13 +280,14 @@ enum UnifiedCanvasRenderer {
                 let pxW = norm.width * Double(origW)
                 let pxH = norm.height * Double(origH)
                 let drawRect = CGRect(x: pxX, y: Double(origH) - pxY - pxH, width: pxW, height: pxH)
-                if let pixelatedCG {
+                if editState.redactStyle == .mosaic, let pixelatedCG {
                     ctx.saveGState()
                     ctx.clip(to: drawRect)
                     ctx.draw(pixelatedCG, in: CGRect(x: 0, y: 0, width: origW, height: origH))
                     ctx.restoreGState()
                 } else {
-                    ctx.setFillColor(CGColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 1))
+                    // 纯黑 100% 不透明实心覆盖，彻底丢弃底层像素，不可逆防 AI 还原
+                    ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
                     ctx.fill(drawRect)
                 }
             }

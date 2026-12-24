@@ -486,10 +486,19 @@ struct PreviewEditorView: View {
 
     private var pendingEditBar: some View {
         HStack(spacing: 10) {
-            Text(pendingEditSummary)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            if !canvasEditState.mosaicMasks.isEmpty {
+                Picker("", selection: $canvasEditState.redactStyle) {
+                    Text("实心").tag(RedactStyle.solid)
+                    Text("马赛克").tag(RedactStyle.mosaic)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 112)
+            } else {
+                Text(pendingEditSummary)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
 
             Spacer()
 
