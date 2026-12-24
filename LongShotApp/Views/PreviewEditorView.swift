@@ -18,12 +18,19 @@ struct PreviewEditorView: View {
     @State private var canvasEditState = UnifiedCanvasEditState()
     @State private var canvasMode: CanvasEditMode = .view
     @State private var isApplyingCanvasEdits = false
+    @State private var originalSnapshot: (data: Data, record: LongShotRecord, persisted: Bool)?
+    @State private var editHistoryStack: [(data: Data, record: LongShotRecord, persisted: Bool)] = []
     @State private var draggedItem: AppState.SelectedStitchImage?
     @State private var showReorderStrip = true
     @State private var shareURL: URL?
     @State private var appendPhotoItems: [PhotosPickerItem] = []
 
+    private var canUndoOrRestore: Bool {
+        !editHistoryStack.isEmpty || originalSnapshot != nil || canvasEditState.hasChanges
+    }
+
     private var hasToolbarMenuItems: Bool {
+        canUndoOrRestore ||
         !appState.lastSourceItems.isEmpty ||
         appState.canSplitActive ||
         (appState.activeIsPersisted && appState.activeRecord != nil)
@@ -120,6 +127,10 @@ struct PreviewEditorView: View {
                     let addedCount = await appState.appendPhotosAndRestitch(newItems)
                     appendPhotoItems = []
                     if addedCount > 0 {
+                        originalSnapshot = nil
+                        editHistoryStack.removeAll()
+                        canvasEditState.reset()
+                        canvasMode = .view
                         shareURL = appState.activeShareURL()
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                         showToast("已添加 \(addedCount) 张并重拼")
@@ -130,9 +141,27 @@ struct PreviewEditorView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("关闭") { dismiss() }
                 }
+                if canUndoOrRestore {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            undoOrClearLatestEdit()
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward")
+                        }
+                        .accessibilityLabel("撤销")
+                    }
+                }
                 if hasToolbarMenuItems {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
+                            if canUndoOrRestore {
+                                Button {
+                                    restoreOriginalImage()
+                                } label: {
+                                    Label("复原原图", systemImage: "arrow.counterclockwise")
+                                }
+                                Divider()
+                            }
                             if !appState.lastSourceItems.isEmpty {
                                 Button {
                                     withAnimation(.easeInOut(duration: 0.2)) { showReorderStrip.toggle() }
@@ -525,6 +554,10 @@ struct PreviewEditorView: View {
         let frameCount = appState.activeRecord?.frameCount ?? 1
         let quality = appState.settings.compressionQuality
 
+        let prevData = data
+        let prevRecord = appState.activeRecord
+        let prevPersisted = appState.activeIsPersisted
+
         let result = await Task.detached(priority: .userInitiated) {
             UnifiedCanvasRenderer.apply(
                 sourceData: data,
@@ -536,6 +569,18 @@ struct PreviewEditorView: View {
 
         isApplyingCanvasEdits = false
         guard let result else { return }
+
+        if let prevRecord {
+            let entry = (data: prevData, record: prevRecord, persisted: prevPersisted)
+            if originalSnapshot == nil {
+                originalSnapshot = entry
+            }
+            editHistoryStack.append(entry)
+            // 最多保留 5 步内存快照，防止连续多次编辑占用过多内存
+            if editHistoryStack.count > 5 {
+                editHistoryStack.removeFirst()
+            }
+        }
 
         let updatedRecord = LongShotRecord(
             fileName: "longshot_\(Int(Date().timeIntervalSince1970 * 1000)).\(targetFormat.fileExtension)",
@@ -556,6 +601,52 @@ struct PreviewEditorView: View {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             showToast(String(localized: "已应用编辑"))
         }
+    }
+
+    private func undoOrClearLatestEdit() {
+        // 优先撤回当前尚未应用的打码或裁剪，再撤回已应用的编辑快照
+        if canvasEditState.hasChanges {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                if !canvasEditState.mosaicMasks.isEmpty {
+                    _ = canvasEditState.mosaicMasks.popLast()
+                } else {
+                    canvasEditState.reset()
+                }
+            }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            return
+        }
+
+        guard let previous = editHistoryStack.popLast() else {
+            restoreOriginalImage()
+            return
+        }
+        appState.activeImageData = previous.data
+        appState.activeRecord = previous.record
+        appState.activeIsPersisted = previous.persisted
+        if editHistoryStack.isEmpty {
+            originalSnapshot = nil
+        }
+        shareURL = appState.activeShareURL()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        showToast(String(localized: "已撤销上一步"))
+    }
+
+    private func restoreOriginalImage() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            canvasEditState.reset()
+            canvasMode = .view
+        }
+        if let original = originalSnapshot {
+            appState.activeImageData = original.data
+            appState.activeRecord = original.record
+            appState.activeIsPersisted = original.persisted
+            originalSnapshot = nil
+            editHistoryStack.removeAll()
+            shareURL = appState.activeShareURL()
+        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        showToast(String(localized: "已复原原图"))
     }
 
     private func showToast(_ message: String) {
