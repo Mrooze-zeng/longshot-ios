@@ -103,7 +103,10 @@ longshot-ios/
 - 应用内不包含任何网络请求或广告/统计 SDK，所有图片处理均在设备本地离线完成。
 - 已提供 `PrivacyInfo.xcprivacy`，声明 `UserDefaults`（`CA92.1` / `1C8F.1`）及文件时间戳（`C617.1`）等 Required Reason API。
 - 仓库内已移除个人 Team ID 与域名标识，统一使用占位符 `com.example.longshot` 与 `group.com.example.longshot`。
-- 已内置 [ci_scripts/ci_post_clone.sh](ci_scripts/ci_post_clone.sh)，Xcode Cloud 每次拉取代码后会自动安装 XcodeGen 并生成 `LongShot.xcodeproj`。
+- 已内置 [ci_scripts/ci_post_clone.sh](ci_scripts/ci_post_clone.sh)，Xcode Cloud 每次拉取代码后会自动安装 XcodeGen 并生成 `LongShot.xcodeproj`；在 Workflow **Environment Variables** 中设置以下变量即可自动注入签名配置（无需写入公开仓库）：
+  - `APPLE_TEAM_ID`（建议勾选 **Secret**）：你的 10 位 Apple Developer Team ID
+  - `APP_BUNDLE_ID`：你的正式 Bundle ID（例如 `com.yourname.longshot`，会自动联动替换扩展 ID、Notification 名与 App Group）
+  - `APP_GROUP_ID`（可选）：默认自动推导为 `group.<APP_BUNDLE_ID>`
 
 ---
 
