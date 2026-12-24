@@ -11,7 +11,7 @@ public struct StitchImagesIntent: AppIntent {
     @Parameter(
         title: "截图文件",
         description: "按从上到下的顺序传入多张截图。",
-        supportedTypeIdentifiers: ["public.image"]
+        supportedContentTypes: [.image]
     )
     public var images: [IntentFile]
 
