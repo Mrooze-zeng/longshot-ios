@@ -189,43 +189,45 @@ public enum ScrollbarCleaner {
             ?? CGColorSpace(name: CGColorSpace.sRGB)
             ?? CGColorSpaceCreateDeviceRGB()
 
-        guard let ctx = CGContext(
-            data: &buffer,
-            width: patchW,
-            height: patchH,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            return nil
-        }
-
-        ctx.draw(subCG, in: CGRect(x: 0, y: 0, width: patchW, height: patchH))
-
-        let localStart = x0 - sampleX0
-        let localEnd = x1 - sampleX0
-        let span = max(1, localEnd - localStart)
-        let useRight = sampleX1 > x1
-
-        for y in 0..<patchH {
-            let rowOffset = y * bytesPerRow
-            let lp = rowOffset
-            let rp = rowOffset + (useRight ? (patchW - 1) : 0) * 4
-            let lr = Double(buffer[lp]), lg = Double(buffer[lp + 1]), lb = Double(buffer[lp + 2]), la = Double(buffer[lp + 3])
-            let rr = Double(buffer[rp]), rg = Double(buffer[rp + 1]), rb = Double(buffer[rp + 2]), ra = Double(buffer[rp + 3])
-
-            for lx in localStart...localEnd {
-                let t = useRight ? Double(lx - localStart) / Double(span) : 0.0
-                let p = rowOffset + lx * 4
-                buffer[p] = UInt8(max(0, min(255, (lr * (1 - t) + rr * t).rounded())))
-                buffer[p + 1] = UInt8(max(0, min(255, (lg * (1 - t) + rg * t).rounded())))
-                buffer[p + 2] = UInt8(max(0, min(255, (lb * (1 - t) + rb * t).rounded())))
-                buffer[p + 3] = UInt8(max(0, min(255, (la * (1 - t) + ra * t).rounded())))
+        let patchCG = buffer.withUnsafeMutableBytes { raw -> CGImage? in
+            guard let base = raw.baseAddress,
+                  let ctx = CGContext(
+                      data: base,
+                      width: patchW,
+                      height: patchH,
+                      bitsPerComponent: 8,
+                      bytesPerRow: bytesPerRow,
+                      space: colorSpace,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+                  ) else {
+                return nil
             }
-        }
+            ctx.draw(subCG, in: CGRect(x: 0, y: 0, width: patchW, height: patchH))
+            let pixels = base.assumingMemoryBound(to: UInt8.self)
+            let localStart = x0 - sampleX0
+            let localEnd = x1 - sampleX0
+            let span = max(1, localEnd - localStart)
+            let useRight = sampleX1 > x1
 
-        guard let patchCG = ctx.makeImage() else { return nil }
+            for y in 0..<patchH {
+                let rowOffset = y * bytesPerRow
+                let lp = rowOffset
+                let rp = rowOffset + (useRight ? (patchW - 1) : 0) * 4
+                let lr = Double(pixels[lp]), lg = Double(pixels[lp + 1]), lb = Double(pixels[lp + 2]), la = Double(pixels[lp + 3])
+                let rr = Double(pixels[rp]), rg = Double(pixels[rp + 1]), rb = Double(pixels[rp + 2]), ra = Double(pixels[rp + 3])
+
+                for lx in localStart...localEnd {
+                    let t = useRight ? Double(lx - localStart) / Double(span) : 0.0
+                    let p = rowOffset + lx * 4
+                    pixels[p] = UInt8(max(0, min(255, (lr * (1 - t) + rr * t).rounded())))
+                    pixels[p + 1] = UInt8(max(0, min(255, (lg * (1 - t) + rg * t).rounded())))
+                    pixels[p + 2] = UInt8(max(0, min(255, (lb * (1 - t) + rb * t).rounded())))
+                    pixels[p + 3] = UInt8(max(0, min(255, (la * (1 - t) + ra * t).rounded())))
+                }
+            }
+            return ctx.makeImage()
+        }
+        guard let patchCG else { return nil }
         return (patchCG, sampleRect)
     }
 
@@ -244,42 +246,44 @@ public enum ScrollbarCleaner {
             ?? CGColorSpace(name: CGColorSpace.sRGB)
             ?? CGColorSpaceCreateDeviceRGB()
 
-        guard let ctx = CGContext(
-            data: &buffer,
-            width: w,
-            height: h,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            return nil
-        }
-
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-
-        let leftCol = max(0, x0 - 2)
-        let rightCol = min(w - 1, x1 + 2)
-        let useRight = rightCol > x1 && (w - rightCol) >= 2
-        let span = max(1, x1 - x0)
-
-        for y in y0...y1 {
-            let rowOffset = y * bytesPerRow
-            let lp = rowOffset + leftCol * 4
-            let rp = rowOffset + (useRight ? rightCol : leftCol) * 4
-            let lr = Double(buffer[lp]), lg = Double(buffer[lp + 1]), lb = Double(buffer[lp + 2]), la = Double(buffer[lp + 3])
-            let rr = Double(buffer[rp]), rg = Double(buffer[rp + 1]), rb = Double(buffer[rp + 2]), ra = Double(buffer[rp + 3])
-
-            for x in x0...x1 {
-                let t = useRight ? Double(x - x0) / Double(span) : 0.0
-                let p = rowOffset + x * 4
-                buffer[p] = UInt8(max(0, min(255, (lr * (1 - t) + rr * t).rounded())))
-                buffer[p + 1] = UInt8(max(0, min(255, (lg * (1 - t) + rg * t).rounded())))
-                buffer[p + 2] = UInt8(max(0, min(255, (lb * (1 - t) + rb * t).rounded())))
-                buffer[p + 3] = UInt8(max(0, min(255, (la * (1 - t) + ra * t).rounded())))
+        let cleanedImage = buffer.withUnsafeMutableBytes { raw -> CGImage? in
+            guard let base = raw.baseAddress,
+                  let ctx = CGContext(
+                      data: base,
+                      width: w,
+                      height: h,
+                      bitsPerComponent: 8,
+                      bytesPerRow: bytesPerRow,
+                      space: colorSpace,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+                  ) else {
+                return nil
             }
-        }
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let pixels = base.assumingMemoryBound(to: UInt8.self)
+            let leftCol = max(0, x0 - 2)
+            let rightCol = min(w - 1, x1 + 2)
+            let useRight = rightCol > x1 && (w - rightCol) >= 2
+            let span = max(1, x1 - x0)
 
-        return ctx.makeImage()
+            for y in y0...y1 {
+                let rowOffset = y * bytesPerRow
+                let lp = rowOffset + leftCol * 4
+                let rp = rowOffset + (useRight ? rightCol : leftCol) * 4
+                let lr = Double(pixels[lp]), lg = Double(pixels[lp + 1]), lb = Double(pixels[lp + 2]), la = Double(pixels[lp + 3])
+                let rr = Double(pixels[rp]), rg = Double(pixels[rp + 1]), rb = Double(pixels[rp + 2]), ra = Double(pixels[rp + 3])
+
+                for x in x0...x1 {
+                    let t = useRight ? Double(x - x0) / Double(span) : 0.0
+                    let p = rowOffset + x * 4
+                    pixels[p] = UInt8(max(0, min(255, (lr * (1 - t) + rr * t).rounded())))
+                    pixels[p + 1] = UInt8(max(0, min(255, (lg * (1 - t) + rg * t).rounded())))
+                    pixels[p + 2] = UInt8(max(0, min(255, (lb * (1 - t) + rb * t).rounded())))
+                    pixels[p + 3] = UInt8(max(0, min(255, (la * (1 - t) + ra * t).rounded())))
+                }
+            }
+            return ctx.makeImage()
+        }
+        return cleanedImage
     }
 }
