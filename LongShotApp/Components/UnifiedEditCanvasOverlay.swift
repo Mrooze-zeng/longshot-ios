@@ -58,7 +58,7 @@ struct UnifiedEditCanvasOverlay: View {
 
     @State private var draftStart: CGPoint?
     @State private var draftCurrent: CGPoint?
-    @State private var moveStartRatios: (top: Double, bottom: Double, left: Double, right: Double)?
+    @State private var dragStartRatios: (top: Double, bottom: Double, left: Double, right: Double)?
 
     private var activeDraftRect: CGRect? {
         guard let start = draftStart, let current = draftCurrent else { return nil }
@@ -159,106 +159,117 @@ struct UnifiedEditCanvasOverlay: View {
                         .allowsHitTesting(false)
                 }
 
-                // 裁剪模式且已缩小选区时：支持在裁剪框内单指拖动整体移动裁剪框
+                // 裁剪模式且已缩小选区时：支持在裁剪框内单指拖动整体移动裁剪框；裁剪框外区域仍可正常上下滚动浏览
                 if mode == .crop && editState.hasCropChanges {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .frame(width: cropW, height: cropH)
-                        .overlay {
-                            Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(10)
-                                .background(Color.black.opacity(0.45), in: Circle())
-                                .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
-                                .allowsHitTesting(false)
+                    CropPanGestureOverlay(
+                        onBegan: {
+                            dragStartRatios = (
+                                editState.topRatio,
+                                editState.bottomRatio,
+                                editState.leftRatio,
+                                editState.rightRatio
+                            )
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        },
+                        onChanged: { translation in
+                            guard let start = dragStartRatios else { return }
+                            let dx = translation.width / w
+                            let dy = translation.height / h
+
+                            let widthRatio = max(0.05, 1.0 - start.left - start.right)
+                            let heightRatio = max(0.05, 1.0 - start.top - start.bottom)
+
+                            let newLeft = min(max(0, start.left + dx), max(0, 1.0 - widthRatio))
+                            let newTop = min(max(0, start.top + dy), max(0, 1.0 - heightRatio))
+
+                            editState.leftRatio = newLeft
+                            editState.rightRatio = max(0, 1.0 - newLeft - widthRatio)
+                            editState.topRatio = newTop
+                            editState.bottomRatio = max(0, 1.0 - newTop - heightRatio)
+                        },
+                        onEnded: {
+                            dragStartRatios = nil
                         }
-                        .offset(x: cropX, y: cropY)
-                        .gesture(
-                            DragGesture(minimumDistance: 2, coordinateSpace: .named("cropCanvas"))
-                                .onChanged { value in
-                                    if moveStartRatios == nil {
-                                        moveStartRatios = (
-                                            editState.topRatio,
-                                            editState.bottomRatio,
-                                            editState.leftRatio,
-                                            editState.rightRatio
-                                        )
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    }
-                                    guard let start = moveStartRatios else { return }
-                                    let dx = value.translation.width / w
-                                    let dy = value.translation.height / h
-
-                                    let widthRatio = max(0.05, 1.0 - start.left - start.right)
-                                    let heightRatio = max(0.05, 1.0 - start.top - start.bottom)
-
-                                    let newLeft = min(max(0, start.left + dx), max(0, 1.0 - widthRatio))
-                                    let newTop = min(max(0, start.top + dy), max(0, 1.0 - heightRatio))
-
-                                    editState.leftRatio = newLeft
-                                    editState.rightRatio = max(0, 1.0 - newLeft - widthRatio)
-                                    editState.topRatio = newTop
-                                    editState.bottomRatio = max(0, 1.0 - newTop - heightRatio)
-                                }
-                                .onEnded { _ in
-                                    moveStartRatios = nil
-                                }
-                        )
+                    )
+                    .frame(width: cropW, height: cropH)
+                    .overlay {
+                        Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(10)
+                            .background(Color.black.opacity(0.45), in: Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
+                            .allowsHitTesting(false)
+                    }
+                    .offset(x: cropX, y: cropY)
                 }
 
-                // 裁剪模式：高对比度蓝白四边拖拽手柄
+                // 裁剪模式：高对比度蓝白四边拖拽手柄（同样优先响应手势，不与外部滚动冲突）
                 if mode == .crop {
-                    cropHandleHorizontal(width: min(84, cropW * 0.55))
-                        .frame(width: max(96, cropW * 0.7), height: 32)
-                        .contentShape(Rectangle())
-                        .offset(x: cropX + (cropW - max(96, cropW * 0.7)) / 2, y: max(-6, cropY - 12))
-                        .gesture(
-                            DragGesture(minimumDistance: 1)
-                                .onChanged { value in
-                                    let next = min(max(0, value.location.y / h), max(0, 0.9 - editState.bottomRatio))
-                                    editState.topRatio = next
-                                }
-                        )
+                    let hHandleWidth = max(96, cropW * 0.7)
+                    let vHandleHeight = min(84, cropH * 0.55)
 
-                    cropHandleHorizontal(width: min(84, cropW * 0.55))
-                        .frame(width: max(96, cropW * 0.7), height: 32)
-                        .contentShape(Rectangle())
-                        .offset(x: cropX + (cropW - max(96, cropW * 0.7)) / 2, y: min(h - 26, cropY + cropH - 20))
-                        .gesture(
-                            DragGesture(minimumDistance: 1)
-                                .onChanged { value in
-                                    let fromBottom = 1.0 - value.location.y / h
-                                    editState.bottomRatio = min(max(0, fromBottom), max(0, 0.9 - editState.topRatio))
-                                }
-                        )
+                    CropPanGestureOverlay(
+                        onBegan: {
+                            dragStartRatios = (editState.topRatio, editState.bottomRatio, editState.leftRatio, editState.rightRatio)
+                        },
+                        onChanged: { translation in
+                            guard let start = dragStartRatios else { return }
+                            let next = start.top + translation.height / h
+                            editState.topRatio = min(max(0, next), max(0, 0.9 - editState.bottomRatio))
+                        },
+                        onEnded: { dragStartRatios = nil }
+                    )
+                    .frame(width: hHandleWidth, height: 32)
+                    .overlay { cropHandleHorizontal(width: min(84, cropW * 0.55)).allowsHitTesting(false) }
+                    .offset(x: cropX + (cropW - hHandleWidth) / 2, y: max(-6, cropY - 12))
 
-                    cropHandleVertical(height: min(64, cropH * 0.45))
-                        .frame(width: 30, height: min(84, cropH * 0.55))
-                        .contentShape(Rectangle())
-                        .offset(x: max(-6, cropX - 10), y: cropY + (cropH - min(84, cropH * 0.55)) / 2)
-                        .gesture(
-                            DragGesture(minimumDistance: 1)
-                                .onChanged { value in
-                                    let next = min(max(0, value.location.x / w), max(0, 0.9 - editState.rightRatio))
-                                    editState.leftRatio = next
-                                }
-                        )
+                    CropPanGestureOverlay(
+                        onBegan: {
+                            dragStartRatios = (editState.topRatio, editState.bottomRatio, editState.leftRatio, editState.rightRatio)
+                        },
+                        onChanged: { translation in
+                            guard let start = dragStartRatios else { return }
+                            let next = start.bottom - translation.height / h
+                            editState.bottomRatio = min(max(0, next), max(0, 0.9 - editState.topRatio))
+                        },
+                        onEnded: { dragStartRatios = nil }
+                    )
+                    .frame(width: hHandleWidth, height: 32)
+                    .overlay { cropHandleHorizontal(width: min(84, cropW * 0.55)).allowsHitTesting(false) }
+                    .offset(x: cropX + (cropW - hHandleWidth) / 2, y: min(h - 26, cropY + cropH - 20))
 
-                    cropHandleVertical(height: min(64, cropH * 0.45))
-                        .frame(width: 30, height: min(84, cropH * 0.55))
-                        .contentShape(Rectangle())
-                        .offset(x: min(w - 24, cropX + cropW - 20), y: cropY + (cropH - min(84, cropH * 0.55)) / 2)
-                        .gesture(
-                            DragGesture(minimumDistance: 1)
-                                .onChanged { value in
-                                    let fromRight = 1.0 - value.location.x / w
-                                    editState.rightRatio = min(max(0, fromRight), max(0, 0.9 - editState.leftRatio))
-                                }
-                        )
+                    CropPanGestureOverlay(
+                        onBegan: {
+                            dragStartRatios = (editState.topRatio, editState.bottomRatio, editState.leftRatio, editState.rightRatio)
+                        },
+                        onChanged: { translation in
+                            guard let start = dragStartRatios else { return }
+                            let next = start.left + translation.width / w
+                            editState.leftRatio = min(max(0, next), max(0, 0.9 - editState.rightRatio))
+                        },
+                        onEnded: { dragStartRatios = nil }
+                    )
+                    .frame(width: 30, height: vHandleHeight)
+                    .overlay { cropHandleVertical(height: min(64, cropH * 0.45)).allowsHitTesting(false) }
+                    .offset(x: max(-6, cropX - 10), y: cropY + (cropH - vHandleHeight) / 2)
+
+                    CropPanGestureOverlay(
+                        onBegan: {
+                            dragStartRatios = (editState.topRatio, editState.bottomRatio, editState.leftRatio, editState.rightRatio)
+                        },
+                        onChanged: { translation in
+                            guard let start = dragStartRatios else { return }
+                            let next = start.right - translation.width / w
+                            editState.rightRatio = min(max(0, next), max(0, 0.9 - editState.leftRatio))
+                        },
+                        onEnded: { dragStartRatios = nil }
+                    )
+                    .frame(width: 30, height: vHandleHeight)
+                    .overlay { cropHandleVertical(height: min(64, cropH * 0.45)).allowsHitTesting(false) }
+                    .offset(x: min(w - 24, cropX + cropW - 20), y: cropY + (cropH - vHandleHeight) / 2)
                 }
             }
-            .coordinateSpace(name: "cropCanvas")
         }
     }
 
@@ -276,6 +287,100 @@ struct UnifiedEditCanvasOverlay: View {
             .frame(width: 6, height: height)
             .overlay(Capsule().stroke(Color.white, lineWidth: 1.5))
             .shadow(color: .black.opacity(0.28), radius: 3, x: 1)
+    }
+}
+
+/// 仅拦截命中区域（裁剪框内部与四边手柄）的单指拖拽手势，并让外层 `UIScrollView`
+/// 的滚动手势在该区域内让位；手指在裁剪框外滑动时不受任何影响，可正常浏览长图。
+private struct CropPanGestureOverlay: UIViewRepresentable {
+    var onBegan: () -> Void
+    var onChanged: (CGSize) -> Void
+    var onEnded: () -> Void
+
+    @MainActor
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var onBegan: () -> Void
+        var onChanged: (CGSize) -> Void
+        var onEnded: () -> Void
+
+        init(
+            onBegan: @escaping () -> Void,
+            onChanged: @escaping (CGSize) -> Void,
+            onEnded: @escaping () -> Void
+        ) {
+            self.onBegan = onBegan
+            self.onChanged = onChanged
+            self.onEnded = onEnded
+        }
+
+        @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
+            let coordView = gesture.view?.window ?? gesture.view?.superview
+            switch gesture.state {
+            case .began:
+                onBegan()
+                let t = gesture.translation(in: coordView)
+                onChanged(CGSize(width: t.x, height: t.y))
+            case .changed:
+                let t = gesture.translation(in: coordView)
+                onChanged(CGSize(width: t.x, height: t.y))
+            case .ended, .cancelled, .failed:
+                onEnded()
+            default:
+                break
+            }
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            false
+        }
+    }
+
+    final class CropPanUIView: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            if let scrollView = enclosingScrollView(),
+               let myPan = gestureRecognizers?.first(where: { $0 is UIPanGestureRecognizer }) {
+                scrollView.panGestureRecognizer.require(toFail: myPan)
+            }
+        }
+
+        private func enclosingScrollView() -> UIScrollView? {
+            var current = superview
+            while let view = current {
+                if let scroll = view as? UIScrollView {
+                    return scroll
+                }
+                current = view.superview
+            }
+            return nil
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onBegan: onBegan, onChanged: onChanged, onEnded: onEnded)
+    }
+
+    func makeUIView(context: Context) -> CropPanUIView {
+        let view = CropPanUIView()
+        view.backgroundColor = .clear
+        let pan = UIPanGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handlePan(_:))
+        )
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        view.addGestureRecognizer(pan)
+        return view
+    }
+
+    func updateUIView(_ uiView: CropPanUIView, context: Context) {
+        context.coordinator.onBegan = onBegan
+        context.coordinator.onChanged = onChanged
+        context.coordinator.onEnded = onEnded
     }
 }
 
