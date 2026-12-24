@@ -31,7 +31,7 @@ public struct StitchImagesIntent: AppIntent {
 
         var urls: [URL] = []
         for (index, item) in images.enumerated() {
-            let ext = item.fileURL?.pathExtension.isEmpty == false ? item.fileURL!.pathExtension : "png"
+            let ext = item.fileURL.map { $0.pathExtension.isEmpty ? "png" : $0.pathExtension } ?? "png"
             let dst = tempDir.appendingPathComponent(String(format: "frame_%03d.%@", index, ext))
             try item.data.write(to: dst)
             urls.append(dst)
@@ -40,7 +40,7 @@ public struct StitchImagesIntent: AppIntent {
         let settings = AppGroupStore.shared.loadSettings()
         let output = try ImageStitcher.stitch(imageURLs: urls, settings: settings)
 
-        let fileName = "longshot_\(Int(Date().timeIntervalSince1970 * 1000)).\(output.format.fileExtension)"
+        let fileName = LongShotRecord.makeFileName(for: output.format)
         let storedURL = AppGroupStore.shared.outputURL(for: fileName)
         try output.data.write(to: storedURL, options: .atomic)
 

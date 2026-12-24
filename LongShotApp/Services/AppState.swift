@@ -418,7 +418,7 @@ final class AppState {
         }
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(record.fileName)
-        // 文件名含毫秒时间戳，同一记录只需写入一次，避免重复在主线程写大文件
+        // 同一记录只需写入一次，避免重复在主线程写大文件
         if !FileManager.default.fileExists(atPath: tempURL.path) {
             try? data.write(to: tempURL, options: .atomic)
         }
@@ -463,9 +463,8 @@ final class AppState {
     }
 
     private func makeTransientRecord(for output: StitchOutput) -> LongShotRecord {
-        let fileName = "longshot_\(Int(Date().timeIntervalSince1970 * 1000)).\(output.format.fileExtension)"
         return LongShotRecord(
-            fileName: fileName,
+            fileName: LongShotRecord.makeFileName(for: output.format),
             width: output.width,
             height: output.height,
             frameCount: output.frameCount,

@@ -127,6 +127,10 @@ public struct LongShotRecord: Codable, Identifiable, Sendable, Equatable {
     public var format: OutputFormat
     public var fileSizeBytes: Int64
 
+    public static func makeFileName(for format: OutputFormat) -> String {
+        "longshot_\(UUID().uuidString.lowercased()).\(format.fileExtension)"
+    }
+
     public init(
         id: String = UUID().uuidString,
         fileName: String,

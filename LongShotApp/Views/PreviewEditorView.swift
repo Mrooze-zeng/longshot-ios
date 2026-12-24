@@ -592,7 +592,7 @@ struct PreviewEditorView: View {
         }
 
         let updatedRecord = LongShotRecord(
-            fileName: "longshot_\(Int(Date().timeIntervalSince1970 * 1000)).\(targetFormat.fileExtension)",
+            fileName: LongShotRecord.makeFileName(for: targetFormat),
             width: result.width,
             height: result.height,
             frameCount: frameCount,
