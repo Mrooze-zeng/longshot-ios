@@ -50,7 +50,7 @@ struct UnifiedCanvasEditState: Equatable {
 
 /// 叠加在长图预览画布上的统一交互层：
 /// - `view` 模式：单指顺畅滚动浏览长图，同时保留已框选的打码/裁剪预览
-/// - `crop` 模式：显示高对比度四边蓝白手柄，直接手指拖拽裁剪上下左右边缘
+/// - `crop` 模式：仅拖动四边蓝白手柄调整裁剪范围，框内与框外其他区域均可直接滑动浏览
 /// - `redact` 模式：禁用画布滚动冲突，单指直接拖动即可精准框选马赛克区域
 struct UnifiedEditCanvasOverlay: View {
     @Binding var editState: UnifiedCanvasEditState
@@ -159,52 +159,7 @@ struct UnifiedEditCanvasOverlay: View {
                         .allowsHitTesting(false)
                 }
 
-                // 裁剪模式且已缩小选区时：支持在裁剪框内单指拖动整体移动裁剪框；裁剪框外区域仍可正常上下滚动浏览
-                if mode == .crop && editState.hasCropChanges {
-                    CropPanGestureOverlay(
-                        onBegan: {
-                            dragStartRatios = (
-                                editState.topRatio,
-                                editState.bottomRatio,
-                                editState.leftRatio,
-                                editState.rightRatio
-                            )
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        },
-                        onChanged: { translation in
-                            guard let start = dragStartRatios else { return }
-                            let dx = translation.width / w
-                            let dy = translation.height / h
-
-                            let widthRatio = max(0.05, 1.0 - start.left - start.right)
-                            let heightRatio = max(0.05, 1.0 - start.top - start.bottom)
-
-                            let newLeft = min(max(0, start.left + dx), max(0, 1.0 - widthRatio))
-                            let newTop = min(max(0, start.top + dy), max(0, 1.0 - heightRatio))
-
-                            editState.leftRatio = newLeft
-                            editState.rightRatio = max(0, 1.0 - newLeft - widthRatio)
-                            editState.topRatio = newTop
-                            editState.bottomRatio = max(0, 1.0 - newTop - heightRatio)
-                        },
-                        onEnded: {
-                            dragStartRatios = nil
-                        }
-                    )
-                    .frame(width: cropW, height: cropH)
-                    .overlay {
-                        Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(10)
-                            .background(Color.black.opacity(0.45), in: Circle())
-                            .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
-                            .allowsHitTesting(false)
-                    }
-                    .offset(x: cropX, y: cropY)
-                }
-
-                // 裁剪模式：高对比度蓝白四边拖拽手柄（同样优先响应手势，不与外部滚动冲突）
+                // 裁剪模式：仅四个蓝白裁剪块（手柄）响应拖拽裁剪，其他任何区域均不拦截手势，可正常滑动浏览
                 if mode == .crop {
                     let hHandleWidth = max(96, cropW * 0.7)
                     let vHandleHeight = min(84, cropH * 0.55)
@@ -290,8 +245,8 @@ struct UnifiedEditCanvasOverlay: View {
     }
 }
 
-/// 仅拦截命中区域（裁剪框内部与四边手柄）的单指拖拽手势，并让外层 `UIScrollView`
-/// 的滚动手势在该区域内让位；手指在裁剪框外滑动时不受任何影响，可正常浏览长图。
+/// 仅拦截四个裁剪手柄区域的单指拖拽手势，并让外层 `UIScrollView`
+/// 的滚动手势在该区域内让位；裁剪框内及其他区域均不受影响，可正常滑动浏览长图。
 private struct CropPanGestureOverlay: UIViewRepresentable {
     var onBegan: () -> Void
     var onChanged: (CGSize) -> Void
