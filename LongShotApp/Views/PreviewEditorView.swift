@@ -59,7 +59,7 @@ struct PreviewEditorView: View {
                         .padding(.top, 52)
                         .padding(.bottom, 12)
                     }
-                    .scrollDisabled(canvasMode == .redact)
+                    .scrollDisabled(canvasMode == .redact || (canvasMode == .crop && canvasEditState.hasCropChanges))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(.systemGroupedBackground))
                     .overlay(alignment: .top) {

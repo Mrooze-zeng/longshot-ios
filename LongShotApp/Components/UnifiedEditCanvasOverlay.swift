@@ -58,6 +58,7 @@ struct UnifiedEditCanvasOverlay: View {
 
     @State private var draftStart: CGPoint?
     @State private var draftCurrent: CGPoint?
+    @State private var moveStartRatios: (top: Double, bottom: Double, left: Double, right: Double)?
 
     private var activeDraftRect: CGRect? {
         guard let start = draftStart, let current = draftCurrent else { return nil }
@@ -158,6 +159,54 @@ struct UnifiedEditCanvasOverlay: View {
                         .allowsHitTesting(false)
                 }
 
+                // 裁剪模式且已缩小选区时：支持在裁剪框内单指拖动整体移动裁剪框
+                if mode == .crop && editState.hasCropChanges {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .frame(width: cropW, height: cropH)
+                        .overlay {
+                            Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(10)
+                                .background(Color.black.opacity(0.45), in: Circle())
+                                .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
+                                .allowsHitTesting(false)
+                        }
+                        .offset(x: cropX, y: cropY)
+                        .gesture(
+                            DragGesture(minimumDistance: 2, coordinateSpace: .named("cropCanvas"))
+                                .onChanged { value in
+                                    if moveStartRatios == nil {
+                                        moveStartRatios = (
+                                            editState.topRatio,
+                                            editState.bottomRatio,
+                                            editState.leftRatio,
+                                            editState.rightRatio
+                                        )
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    }
+                                    guard let start = moveStartRatios else { return }
+                                    let dx = value.translation.width / w
+                                    let dy = value.translation.height / h
+
+                                    let widthRatio = max(0.05, 1.0 - start.left - start.right)
+                                    let heightRatio = max(0.05, 1.0 - start.top - start.bottom)
+
+                                    let newLeft = min(max(0, start.left + dx), max(0, 1.0 - widthRatio))
+                                    let newTop = min(max(0, start.top + dy), max(0, 1.0 - heightRatio))
+
+                                    editState.leftRatio = newLeft
+                                    editState.rightRatio = max(0, 1.0 - newLeft - widthRatio)
+                                    editState.topRatio = newTop
+                                    editState.bottomRatio = max(0, 1.0 - newTop - heightRatio)
+                                }
+                                .onEnded { _ in
+                                    moveStartRatios = nil
+                                }
+                        )
+                }
+
                 // 裁剪模式：高对比度蓝白四边拖拽手柄
                 if mode == .crop {
                     cropHandleHorizontal(width: min(84, cropW * 0.55))
@@ -209,6 +258,7 @@ struct UnifiedEditCanvasOverlay: View {
                         )
                 }
             }
+            .coordinateSpace(name: "cropCanvas")
         }
     }
 
