@@ -3,7 +3,28 @@ set -e
 
 cd "$CI_PRIMARY_REPOSITORY_PATH"
 
-# 1. Inject signing Team ID & Bundle ID / App Group from Xcode Cloud Environment Variables (never logged)
+# 1. Auto-set CURRENT_PROJECT_VERSION to Asia/Shanghai YYYYMMDDHHmm (e.g. 202612241124) for unique TestFlight build numbers
+BUILD_TIMESTAMP=$(TZ=Asia/Shanghai date +%Y%m%d%H%M)
+echo "Setting CURRENT_PROJECT_VERSION to $BUILD_TIMESTAMP"
+python3 - "$BUILD_TIMESTAMP" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+ts = sys.argv[1]
+project_yml = Path("project.yml")
+if project_yml.exists():
+    text = project_yml.read_text(encoding="utf-8")
+    text = re.sub(
+        r'CURRENT_PROJECT_VERSION:\s*"[^"]*"',
+        f'CURRENT_PROJECT_VERSION: "{ts}"',
+        text,
+        count=1,
+    )
+    project_yml.write_text(text, encoding="utf-8")
+PY
+
+# 2. Inject signing Team ID & Bundle ID / App Group from Xcode Cloud Environment Variables (never logged)
 if [ -n "$APPLE_TEAM_ID" ] || [ -n "$APP_BUNDLE_ID" ] || [ -n "$APP_GROUP_ID" ]; then
   echo "Applying Xcode Cloud signing overrides from environment variables..."
   python3 - <<'PY'
