@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
-import CoreImage
-import CoreImage.CIFilterBuiltins
+import ImageIO
 
 /// 预览画布内联交互模式（全部在同一画布上完成，无独立弹窗）
 enum CanvasEditMode: String, CaseIterable, Identifiable {
@@ -80,12 +79,13 @@ struct UnifiedEditCanvasOverlay: View {
             let cropH = max(28, h * (1.0 - editState.topRatio - editState.bottomRatio))
 
             ZStack(alignment: .topLeading) {
-                // 打码模式：单指直接拖拽框选（无长按延迟，不与滚动冲突）
+                // 打码模式：单指直接拖拽框选（使用固定画布坐标系，无长按延迟，不与滚动冲突）
                 if mode == .redact {
                     Color.clear
+                        .frame(width: w, height: h)
                         .contentShape(Rectangle())
                         .gesture(
-                            DragGesture(minimumDistance: 2)
+                            DragGesture(minimumDistance: 2, coordinateSpace: .named("redactCanvas"))
                                 .onChanged { value in
                                     if draftStart == nil {
                                         let sx = min(1, max(0, value.startLocation.x / w))
@@ -225,6 +225,8 @@ struct UnifiedEditCanvasOverlay: View {
                     .offset(x: min(w - 24, cropX + cropW - 20), y: cropY + (cropH - vHandleHeight) / 2)
                 }
             }
+            .frame(width: w, height: h, alignment: .topLeading)
+            .coordinateSpace(name: "redactCanvas")
         }
     }
 
@@ -347,8 +349,9 @@ enum UnifiedCanvasRenderer {
         outputFormat: OutputFormat,
         quality: Double = 0.95
     ) -> (data: Data, width: Int, height: Int)? {
-        guard let uiImage = UIImage(data: sourceData),
-              let cg = uiImage.cgImage else {
+        // 与 TiledLongImageView 保持完全一致的 CGImageSource 解码路径，确保像素坐标系 1:1 对齐
+        guard let source = CGImageSourceCreateWithData(sourceData as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let cg = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary) else {
             return nil
         }
 
@@ -374,45 +377,34 @@ enum UnifiedCanvasRenderer {
             }
             ctx.draw(cg, in: CGRect(x: 0, y: 0, width: origW, height: origH))
 
-            let ciContext = editState.redactStyle == .mosaic
-                ? CIContext(options: [.cacheIntermediates: false])
-                : nil
-            let mosaicScale = max(24, Float(origW) / 28.0)
+            // 马赛克块边长（像素），随图片宽度自适应
+            let blockPx = max(16, min(48, origW / 26))
 
             for norm in editState.mosaicMasks {
-                let pxX = (norm.minX * Double(origW)).rounded()
-                let pxY = (norm.minY * Double(origH)).rounded()
-                let pxW = max(1, (norm.width * Double(origW)).rounded())
-                let pxH = max(1, (norm.height * Double(origH)).rounded())
-                let clampedX = max(0, min(Double(origW - 1), pxX))
-                let clampedY = max(0, min(Double(origH - 1), pxY))
-                let clampedW = max(1, min(Double(origW) - clampedX, pxW))
-                let clampedH = max(1, min(Double(origH) - clampedY, pxH))
+                let pxX = Int((norm.minX * Double(origW)).rounded())
+                let pxY = Int((norm.minY * Double(origH)).rounded())
+                let pxW = max(1, Int((norm.width * Double(origW)).rounded()))
+                let pxH = max(1, Int((norm.height * Double(origH)).rounded()))
+                let clampedX = max(0, min(origW - 1, pxX))
+                let clampedY = max(0, min(origH - 1, pxY))
+                let clampedW = max(1, min(origW - clampedX, pxW))
+                let clampedH = max(1, min(origH - clampedY, pxH))
 
-                // CoreGraphics 原点在左下角，转换为 bottom-left 坐标，并直接裁剪局部区域进行马赛克渲染，
-                // 避免超长图超过 CIContext 最大纹理尺寸导致马赛克偏移或失效。
+                // CoreGraphics 原点在左下角，转换为 bottom-left 绘制矩形
                 let drawRect = CGRect(
                     x: clampedX,
-                    y: Double(origH) - clampedY - clampedH,
+                    y: origH - clampedY - clampedH,
                     width: clampedW,
                     height: clampedH
                 )
-                if editState.redactStyle == .mosaic, let ciContext {
-                    let topLeftCrop = CGRect(x: clampedX, y: clampedY, width: clampedW, height: clampedH).integral
-                    if let subCG = cg.cropping(to: topLeftCrop) {
-                        let ciSub = CIImage(cgImage: subCG).clampedToExtent()
-                        let filter = CIFilter.pixellate()
-                        filter.inputImage = ciSub
-                        filter.scale = mosaicScale
-                        filter.center = CGPoint(x: topLeftCrop.width / 2, y: topLeftCrop.height / 2)
-                        let outExtent = CGRect(x: 0, y: 0, width: topLeftCrop.width, height: topLeftCrop.height)
-                        if let pixSub = filter.outputImage.flatMap({ ciContext.createCGImage($0, from: outExtent) }) {
-                            ctx.draw(pixSub, in: drawRect)
-                        } else {
-                            ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
-                            ctx.fill(drawRect)
-                        }
-                    }
+
+                if editState.redactStyle == .mosaic,
+                   let subCG = cg.cropping(to: CGRect(x: clampedX, y: clampedY, width: clampedW, height: clampedH)),
+                   let pixelatedSub = pixelateBlock(subCG, blockSizePx: blockPx, colorSpace: colorSpace) {
+                    ctx.saveGState()
+                    ctx.interpolationQuality = .none
+                    ctx.draw(pixelatedSub, in: drawRect)
+                    ctx.restoreGState()
                 } else {
                     // 纯黑 100% 不透明实心覆盖，彻底丢弃底层像素，不可逆防 AI 还原
                     ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
@@ -440,5 +432,31 @@ enum UnifiedCanvasRenderer {
             return nil
         }
         return (encoded, working.width, working.height)
+    }
+
+    /// 确定性纯 CoreGraphics 块状像素化：将局部区域缩小至马赛克网格尺寸，
+    /// 再由上层以 `.none` 插值绘制回原矩形，零 GPU/CIContext 限制，严格贴合框选区域。
+    private static func pixelateBlock(
+        _ subImage: CGImage,
+        blockSizePx: Int,
+        colorSpace: CGColorSpace
+    ) -> CGImage? {
+        let block = max(4, blockSizePx)
+        let smallW = max(1, Int((Double(subImage.width) / Double(block)).rounded(.up)))
+        let smallH = max(1, Int((Double(subImage.height) / Double(block)).rounded(.up)))
+        guard let smallCtx = CGContext(
+            data: nil,
+            width: smallW,
+            height: smallH,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return nil
+        }
+        smallCtx.interpolationQuality = .medium
+        smallCtx.draw(subImage, in: CGRect(x: 0, y: 0, width: smallW, height: smallH))
+        return smallCtx.makeImage()
     }
 }

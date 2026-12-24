@@ -22,11 +22,12 @@ struct TiledLongImageView: View {
     var body: some View {
         Group {
             if !tiles.isEmpty {
-                LazyVStack(spacing: 0) {
+                // 使用 VStack 而非 LazyVStack：切片已在后台完成解码，VStack 可确保容器总高度
+                // 与原图像素宽高比严格 1:1 对齐，消除 LazyVStack 高度估算造成的打码/裁剪偏移。
+                VStack(spacing: 0) {
                     ForEach(Array(tiles.enumerated()), id: \.offset) { _, tile in
                         Image(uiImage: tile)
                             .resizable()
-                            .scaledToFit()
                             .aspectRatio(
                                 tile.size.width / max(1, tile.size.height),
                                 contentMode: .fit
