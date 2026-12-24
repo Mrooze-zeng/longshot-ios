@@ -1,20 +1,25 @@
 import Foundation
 import CoreGraphics
 
-/// 检测并消除拼接长截图右侧重复的 iOS 垂直滚动条（保留一个）。
+/// 检测并完全消除拼接长截图右侧的 iOS 垂直滚动条。
 public enum ScrollbarCleaner {
-    /// 检测图像右侧边缘是否存在垂直滚动指示条，返回其在图像左上角坐标系中的矩形范围
+    /// 检测图像右侧边缘是否存在垂直滚动指示条，返回面积/高度最大的矩形范围
     public static func detectIndicatorRect(in image: CGImage) -> CGRect? {
+        detectIndicatorRects(in: image).max(by: { $0.height < $1.height })
+    }
+
+    /// 检测图像右侧边缘所有符合 iOS 滚动指示条特征的垂直矩形（支持半透明/淡出滚动条及跨分割线容错）。
+    public static func detectIndicatorRects(in image: CGImage) -> [CGRect] {
         let w = image.width
         let h = image.height
-        guard w >= 120, h >= 120 else { return nil }
+        guard w >= 120, h >= 60 else { return [] }
 
         // 仅提取右侧约 4.5% 宽度窄条进行扫描，内存占用极小
         let stripW = min(w, max(28, Int((Double(w) * 0.045).rounded())))
         let stripX = w - stripW
 
         guard let stripCG = image.cropping(to: CGRect(x: stripX, y: 0, width: stripW, height: h)) else {
-            return nil
+            return []
         }
 
         let bytesPerRow = stripW * 4
@@ -36,40 +41,48 @@ public enum ScrollbarCleaner {
             ctx.draw(stripCG, in: CGRect(x: 0, y: 0, width: stripW, height: h))
             return true
         }
-        guard ok else { return nil }
+        guard ok else { return [] }
 
-        let minBarW = max(3, Int((Double(w) * 0.004).rounded()))
+        let minBarW = max(3, Int((Double(w) * 0.003).rounded()))
         let maxBarW = max(24, Int((Double(w) * 0.018).rounded()))
-        let minBarH = max(36, Int((Double(h) * 0.035).rounded()))
-        let maxBarH = Int((Double(h) * 0.92).rounded())
-        let scanStartX = max(6, stripW - Int((Double(w) * 0.032).rounded()))
-        let threshold = 16
+        let minBarH = max(20, Int((Double(h) * 0.018).rounded()))
+        let maxBarH = Int((Double(h) * 0.96).rounded())
+        let scanStartX = max(5, stripW - Int((Double(w) * 0.034).rounded()))
+        let threshold = 10
+        let maxGapRows = 4
 
-        // 逐行寻找符合滚动条宽度特征的异常色块段
         var runStartY = -1
+        var runLastHitY = -1
+        var runGap = 0
         var runMinX = stripW
         var runMaxX = 0
         var runLastCenterX = -1
-        var bestRect: CGRect?
-        var bestHeight = 0
+        var results: [CGRect] = []
 
-        func finishRun(endY: Int) {
-            guard runStartY >= 0 else { return }
-            let runH = endY - runStartY
+        func finishRun() {
+            guard runStartY >= 0, runLastHitY >= runStartY else {
+                runStartY = -1
+                runLastHitY = -1
+                runGap = 0
+                runMinX = stripW
+                runMaxX = 0
+                runLastCenterX = -1
+                return
+            }
+            let runH = runLastHitY - runStartY + 1
             let runW = runMaxX - runMinX + 1
             if runH >= minBarH && runH <= maxBarH && runW >= minBarW && runW <= maxBarW + 4 {
-                if runH > bestHeight {
-                    bestHeight = runH
-                    let padX = 2
-                    let padY = 4
-                    let x0 = max(stripX, stripX + runMinX - padX)
-                    let x1 = min(w - 1, stripX + runMaxX + padX)
-                    let y0 = max(0, runStartY - padY)
-                    let y1 = min(h - 1, endY + padY)
-                    bestRect = CGRect(x: x0, y: y0, width: max(1, x1 - x0 + 1), height: max(1, y1 - y0 + 1))
-                }
+                let padX = 3
+                let padY = 4
+                let x0 = max(stripX, stripX + runMinX - padX)
+                let x1 = min(w - 1, stripX + runMaxX + padX)
+                let y0 = max(0, runStartY - padY)
+                let y1 = min(h - 1, runLastHitY + padY)
+                results.append(CGRect(x: x0, y: y0, width: max(1, x1 - x0 + 1), height: max(1, y1 - y0 + 1)))
             }
             runStartY = -1
+            runLastHitY = -1
+            runGap = 0
             runMinX = stripW
             runMaxX = 0
             runLastCenterX = -1
@@ -77,7 +90,7 @@ public enum ScrollbarCleaner {
 
         for y in 0..<h {
             let rowOffset = y * bytesPerRow
-            // 以窄条最左侧 4 列均值作为该行背景参考色
+            // 取窄条左侧背景参考色，与右侧边缘参考色结合，避免整行变色或卡片边缘误判
             var rSum = 0, gSum = 0, bSum = 0
             let refCols = min(4, scanStartX)
             for rx in 0..<refCols {
@@ -105,9 +118,25 @@ public enum ScrollbarCleaner {
                 let spanW = rowHitEnd - rowHitStart + 1
                 let centerX = (rowHitStart + rowHitEnd) / 2
                 let widthValid = spanW >= minBarW && spanW <= maxBarW
+
+                // 额外检查候选色块左右相邻背景是否一致（确保是独立的窄条而非整块区域边界）
+                let leftRefX = max(0, rowHitStart - 3)
+                let rightRefX = min(stripW - 1, rowHitEnd + 3)
+                let lp = rowOffset + leftRefX * 4
+                let rp = rowOffset + rightRefX * 4
+                let bgSimilar: Bool
+                if rightRefX > rowHitEnd + 1 {
+                    let lrDiff = (abs(Int(buffer[lp]) - Int(buffer[rp])) +
+                                  abs(Int(buffer[lp + 1]) - Int(buffer[rp + 1])) +
+                                  abs(Int(buffer[lp + 2]) - Int(buffer[rp + 2]))) / 3
+                    bgSimilar = lrDiff <= 28
+                } else {
+                    bgSimilar = true
+                }
+
                 let aligned = (runLastCenterX == -1) || abs(centerX - runLastCenterX) <= 4
 
-                if widthValid && aligned {
+                if widthValid && bgSimilar && aligned {
                     if runStartY == -1 {
                         runStartY = y
                         runMinX = rowHitStart
@@ -116,17 +145,23 @@ public enum ScrollbarCleaner {
                         runMinX = min(runMinX, rowHitStart)
                         runMaxX = max(runMaxX, rowHitEnd)
                     }
+                    runLastHitY = y
+                    runGap = 0
                     runLastCenterX = centerX
-                } else {
-                    finishRun(endY: y)
+                    continue
                 }
-            } else {
-                finishRun(endY: y)
+            }
+
+            if runStartY >= 0 {
+                runGap += 1
+                if runGap > maxGapRows {
+                    finishRun()
+                }
             }
         }
-        finishRun(endY: h)
+        finishRun()
 
-        return bestRect
+        return results
     }
 
     /// 仅生成覆盖滚动条区域的微小修补图（约数 KB），避免复制整帧大图带来的内存峰值与拷贝开销。

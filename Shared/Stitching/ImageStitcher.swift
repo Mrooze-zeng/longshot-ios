@@ -318,7 +318,6 @@ public enum ImageStitcher {
         context.fill(CGRect(x: 0, y: 0, width: canvasWidth, height: canvasHeight))
 
         // CoreGraphics 原点在左下角，destY 转换为 bottom-left 坐标，逐帧释放临时裁剪缓存
-        var keptOneScrollbar = false
         for item in placements {
             autoreleasepool {
                 let cropRect = CGRect(
@@ -336,19 +335,19 @@ public enum ImageStitcher {
                     in: CGRect(x: 0, y: drawY, width: Double(canvasWidth), height: max(1, drawH))
                 )
 
-                // 自动识别并仅保留一个右侧滚动条：仅生成并叠加微小修补块，避免复制整帧大图
-                if settings.keepSingleScrollbar,
-                   let indicatorRect = ScrollbarCleaner.detectIndicatorRect(in: cropped) {
-                    if !keptOneScrollbar {
-                        keptOneScrollbar = true
-                    } else if let patch = ScrollbarCleaner.makeRemovalPatch(in: cropped, rect: indicatorRect) {
-                        let scaleX = Double(canvasWidth) / Double(max(1, cropped.width))
-                        let scaleY = max(1, drawH) / Double(max(1, cropped.height))
-                        let patchX = patch.rect.minX * scaleX
-                        let patchW = patch.rect.width * scaleX
-                        let patchH = patch.rect.height * scaleY
-                        let patchY = drawY + Double(cropped.height - Int(patch.rect.maxY)) * scaleY
-                        context.draw(patch.image, in: CGRect(x: patchX, y: patchY, width: patchW, height: patchH))
+                // 完全移除每一帧右侧检测到的所有垂直滚动条，仅生成微小修补块避免复制整帧大图
+                let indicatorRects = ScrollbarCleaner.detectIndicatorRects(in: cropped)
+                if !indicatorRects.isEmpty {
+                    let scaleX = Double(canvasWidth) / Double(max(1, cropped.width))
+                    let scaleY = max(1, drawH) / Double(max(1, cropped.height))
+                    for indicatorRect in indicatorRects {
+                        if let patch = ScrollbarCleaner.makeRemovalPatch(in: cropped, rect: indicatorRect) {
+                            let patchX = patch.rect.minX * scaleX
+                            let patchW = patch.rect.width * scaleX
+                            let patchH = patch.rect.height * scaleY
+                            let patchY = drawY + Double(cropped.height - Int(patch.rect.maxY)) * scaleY
+                            context.draw(patch.image, in: CGRect(x: patchX, y: patchY, width: patchW, height: patchH))
+                        }
                     }
                 }
             }

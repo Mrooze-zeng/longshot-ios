@@ -52,18 +52,6 @@ struct SettingsView: View {
                             }
                         )
                     )
-
-                    Toggle(
-                        "自动去除重复滚动条（保留一个）",
-                        isOn: Binding(
-                            get: { state.settings.keepSingleScrollbar },
-                            set: {
-                                var s = state.settings
-                                s.keepSingleScrollbar = $0
-                                state.updateSettings(s)
-                            }
-                        )
-                    )
                 }
 
                 Section {
