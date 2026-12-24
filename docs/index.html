@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LongShot — 原生 iOS 长截屏应用</title>
+  <meta name="description" content="LongShot 是一款基于 SwiftUI + iOS 18 + Swift 6 的原生 iOS 长截屏应用：100% 本地离线、支持控制中心与快捷指令、智能去重单滚动条、自由四边裁剪、隐私马赛克打码、10 种全球语言。">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f6fa;
+      --surface: rgba(255, 255, 255, 0.86);
+      --surface-solid: #ffffff;
+      --border: rgba(15, 23, 42, 0.08);
+      --text: #0f172a;
+      --muted: #556070;
+      --accent: #386bf2;
+      --accent-2: #5856d6;
+      --accent-soft: rgba(56, 107, 242, 0.10);
+      --shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+      --radius: 22px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0d14;
+        --surface: rgba(24, 28, 40, 0.78);
+        --surface-solid: #151926;
+        --border: rgba(255, 255, 255, 0.10);
+        --text: #f3f4f6;
+        --muted: #a1a8b8;
+        --accent: #5e8bff;
+        --accent-2: #8b7bff;
+        --accent-soft: rgba(94, 139, 255, 0.16);
+        --shadow: 0 22px 50px rgba(0, 0, 0, 0.42);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(56, 107, 242, 0.14), transparent 36%),
+        radial-gradient(circle at 88% 8%, rgba(88, 86, 214, 0.14), transparent 34%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    .container {
+      width: min(1140px, 100% - 32px);
+      margin-inline: auto;
+    }
+
+    /* Top Nav */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: saturate(180%) blur(18px);
+      -webkit-backdrop-filter: saturate(180%) blur(180%);
+      background: color-mix(in srgb, var(--bg) 78%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 16px;
+      box-shadow: 0 6px 14px rgba(56, 107, 242, 0.30);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    /* Hero */
+    .hero {
+      padding: clamp(56px, 8vw, 96px) 0 40px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid rgba(56, 107, 242, 0.22);
+      margin-bottom: 20px;
+    }
+    h1 {
+      margin: 0 auto 16px;
+      max-width: 780px;
+      font-size: clamp(34px, 5.4vw, 58px);
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+    }
+    .gradient-text {
+      background: linear-gradient(120deg, var(--accent), var(--accent-2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero p {
+      margin: 0 auto 30px;
+      max-width: 640px;
+      font-size: clamp(16px, 2vw, 19px);
+      color: var(--muted);
+    }
+    .cta-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 46px;
+      padding: 0 22px;
+      border-radius: 13px;
+      font-size: 15px;
+      font-weight: 600;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary {
+      color: #fff;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      box-shadow: 0 12px 26px rgba(56, 107, 242, 0.32);
+    }
+    .btn-secondary {
+      color: var(--text);
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px 22px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* Sections */
+    section { padding: 48px 0; }
+    .section-head {
+      text-align: center;
+      max-width: 640px;
+      margin: 0 auto 34px;
+    }
+    .section-head h2 {
+      margin: 0 0 8px;
+      font-size: clamp(26px, 3.6vw, 36px);
+      letter-spacing: -0.02em;
+    }
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    /* Showcase Gallery */
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 20px;
+      align-items: start;
+    }
+    .shot {
+      margin: 0;
+      text-align: center;
+    }
+    .shot img {
+      width: 100%;
+      height: auto;
+      display: block;
+      transition: transform 0.25s ease;
+    }
+    .shot:hover img { transform: translateY(-4px); }
+    .shot figcaption {
+      margin-top: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .shot small {
+      display: block;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .note {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 18px;
+    }
+
+    /* Features Grid */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .icon-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      background: var(--accent-soft);
+      margin-bottom: 14px;
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      letter-spacing: -0.01em;
+    }
+    .card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* Advantages Bar */
+    .advantages {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .stat {
+      text-align: center;
+      padding: 22px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+    }
+    .stat strong {
+      display: block;
+      font-size: 24px;
+      letter-spacing: -0.02em;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .stat span {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* Steps */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .step-num {
+      display: inline-grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      font-weight: 700;
+      font-size: 14px;
+      margin-bottom: 12px;
+    }
+
+    /* Languages */
+    .langs {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .lang-chip {
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 40px;
+      padding: 28px 0 42px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .footer-links {
+      display: flex;
+      gap: 18px;
+    }
+    .footer-links a:hover { color: var(--text); }
+
+    @media (max-width: 960px) {
+      .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3, .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .advantages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .nav-links { display: none; }
+      .gallery, .grid-3, .steps, .advantages { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#">
+        <span class="brand-icon" aria-hidden="true">▯</span>
+        <span>LongShot</span>
+      </a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#preview">界面预览</a>
+        <a href="#features">核心功能</a>
+        <a href="#advantages">产品优势</a>
+        <a href="#usage">使用方式</a>
+        <a href="https://github.com/Mrooze-zeng/longshot-ios" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero container">
+      <div class="pill">iOS 18+ · SwiftUI · Swift 6 · 100% 本地离线</div>
+      <h1>把整页聊天与文章<br><span class="gradient-text">无缝拼成一张超清长图</span></h1>
+      <p>原生轻量的 iOS 长截屏工具。支持下拉控制中心录屏、快捷指令后台拼图、自动去除重复滚动条、自由四边裁剪与隐私马赛克打码，零广告、零联网、零追踪。</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/Mrooze-zeng/longshot-ios" target="_blank" rel="noopener">前往 GitHub 仓库</a>
+        <a class="btn btn-secondary" href="#usage">查看使用方式</a>
+      </div>
+      <div class="meta-strip">
+        <span>✓ Display P3 广色域保留</span>
+        <span>✓ PNG / JPEG / HEIC</span>
+        <span>✓ 10 种全球通用语言</span>
+        <span>✓ PrivacyInfo.xcprivacy 合规</span>
+      </div>
+    </section>
+
+    <section id="preview" class="container">
+      <div class="section-head">
+        <h2>简洁清爽的界面设计</h2>
+        <p>三栏极简布局，高频操作一触即达，兼顾深浅色模式与超长图流畅浏览。</p>
+      </div>
+      <div class="gallery">
+        <figure class="shot">
+          <img src="screenshots/home.svg" alt="LongShot 首页界面示意图" width="360" height="740">
+          <figcaption>长截屏首页<small>一键录屏与相册多图导入</small></figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="screenshots/control-center.svg" alt="LongShot 控制中心触发示意图" width="360" height="740">
+          <figcaption>下拉控制中心<small>ControlWidget 与系统录屏直达</small></figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="screenshots/preview-editor.svg" alt="LongShot 预览编辑示意图" width="360" height="740">
+          <figcaption>预览与实时排序<small>拖动缩略图重拼、裁剪与分段</small></figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="screenshots/privacy-redact.svg" alt="LongShot 隐私打码示意图" width="360" height="740">
+          <figcaption>隐私马赛克打码<small>拖拽框选遮挡敏感信息</small></figcaption>
+        </figure>
+      </div>
+      <p class="note">以上为纯矢量 SVG 界面示意图，实际运行效果以 iOS 真机编译为准。</p>
+    </section>
+
+    <section id="features" class="container">
+      <div class="section-head">
+        <h2>为真实长截屏场景而打造</h2>
+        <p>从采集、对齐、去重到编辑与导出，每一步都针对 iOS 特性精细打磨。</p>
+      </div>
+      <div class="grid-3">
+        <article class="card">
+          <div class="icon-badge" aria-hidden="true">◉</div>
+          <h3>双向滚动录屏采集</h3>
+          <p>基于合规的 ReplayKit 录屏扩展，支持从上向下与从下向上滚动采集；停止后推送通知，点按即可自动合成长图。</p>
+        </article>
+        <article class="card">
+          <div class="icon-badge" aria-hidden="true">⋮</div>
+          <h3>单滚动条智能保留</h3>
+          <p>自动扫描并识别各帧右侧边缘的滚动指示条，仅保留一个，并用微小局部 patch 线性插值修补其余重复滚动条。</p>
+        </article>
+        <article class="card">
+          <div class="icon-badge" aria-hidden="true">⬒</div>
+          <h3>自由四边裁剪</h3>
+          <p>预览页底部直达裁剪入口，支持上下左右四边直接拖动蓝色手柄，实时显示暗色遮罩与最终像素尺寸。</p>
+        </article>
+        <article class="card">
+          <div class="icon-badge" aria-hidden="true">▦</div>
+          <h3>离线隐私打码</h3>
+          <p>手指拖拽框选收货人、手机号、金额或头像，使用 CoreImage <code>CIPixellate</code> 高清像素马赛克遮挡，支持撤销与清空。</p>
+        </article>
+        <article class="card">
+          <div class="icon-badge" aria-hidden="true">⚡</div>
+          <h3>快捷指令 &amp; Siri</h3>
+          <p>内置 <code>StitchImagesIntent</code> 后台拼图动作，支持操作按钮（Action Button）、轻点背面（Back Tap）与 Siri 一键唤醒。</p>
+        </article>
+        <article class="card">
+          <div class="icon-badge" aria-hidden="true">▤</div>
+          <h3>切片低内存预览</h3>
+          <p>超过 4000px 的超长图自动按 2048px 切片异步渲染至 <code>LazyVStack</code>，并支持按设定高度分段保存至相册防压缩。</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="advantages" class="container">
+      <div class="section-head">
+        <h2>为什么选择 LongShot</h2>
+        <p>纯净、克制、工程可靠，把隐私与性能放在第一位。</p>
+      </div>
+      <div class="advantages">
+        <div class="stat"><strong>100%</strong><span>纯本地离线处理，零联网请求</span></div>
+        <div class="stat"><strong>&lt; 50 MB</strong><span>扩展内存水位保护，防系统终止</span></div>
+        <div class="stat"><strong>10 种</strong><span>全球通用语言开箱即用</span></div>
+        <div class="stat"><strong>0 广告</strong><span>无追踪、无弹窗、PrivacyInfo 合规</span></div>
+      </div>
+    </section>
+
+    <section id="usage" class="container">
+      <div class="section-head">
+        <h2>三步上手使用</h2>
+        <p>无需复杂配置，无论是录屏还是多图拼接都能在几秒内完成。</p>
+      </div>
+      <div class="steps">
+        <article class="card">
+          <div class="step-num">1</div>
+          <h3>开始采集或导入</h3>
+          <p>点击首页录屏圆钮，或下拉控制中心长按「屏幕录制」选择「长截屏录屏」；也可直接从相册一次选择多张连续截图。</p>
+        </article>
+        <article class="card">
+          <div class="step-num">2</div>
+          <h3>缓慢滑动并自动合成</h3>
+          <p>切换到微信、浏览器或任意 App 缓慢滚动，停止录屏后点按完成通知返回，应用会自动去重、对齐像素并保留单滚动条。</p>
+        </article>
+        <article class="card">
+          <div class="step-num">3</div>
+          <h3>裁剪、打码并导出</h3>
+          <p>在预览页拖动胶片栏调整顺序，使用「自由裁剪」与「隐私打码」微调，一键保存相册、复制、分享或分段导出。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="container">
+      <div class="section-head">
+        <h2>全球通用多语言</h2>
+        <p>基于 Apple String Catalog（<code>.xcstrings</code>），可在 iOS 设置中单独指定应用语言。</p>
+      </div>
+      <div class="langs">
+        <span class="lang-chip">简体中文</span>
+        <span class="lang-chip">繁體中文</span>
+        <span class="lang-chip">English</span>
+        <span class="lang-chip">日本語</span>
+        <span class="lang-chip">한국어</span>
+        <span class="lang-chip">Français</span>
+        <span class="lang-chip">Deutsch</span>
+        <span class="lang-chip">Español</span>
+        <span class="lang-chip">Português (BR)</span>
+        <span class="lang-chip">Русский</span>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>LongShot · 原生 iOS 长截屏应用</span>
+      <div class="footer-links">
+        <a href="https://github.com/Mrooze-zeng/longshot-ios" target="_blank" rel="noopener">源码仓库</a>
+        <a href="https://github.com/Mrooze-zeng/longshot-ios/issues/new" target="_blank" rel="noopener">反馈建议</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

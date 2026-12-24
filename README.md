@@ -1,38 +1,67 @@
+<div align="center">
+
 # LongShot（长截屏）
 
-基于 **SwiftUI + iOS 18 + Swift 6** 开发的原生 iOS 长截屏应用，100% 本地离线处理、零联网请求，支持 **10 种全球通用语言**（简体中文 / 繁體中文 / English / 日本語 / 한국어 / Français / Deutsch / Español / Português / Русский）、深色模式与浅色/深色双图标。
+**原生 iOS 长截屏与智能拼图应用 · 100% 本地离线 · 零广告 · 零联网**
+
+[![iOS](https://img.shields.io/badge/iOS-18.0+-007AFF?style=flat-square&logo=apple&logoColor=white)](https://github.com/Mrooze-zeng/longshot-ios)
+[![Swift](https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square&logo=swift&logoColor=white)](https://github.com/Mrooze-zeng/longshot-ios)
+[![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-0A84FF?style=flat-square)](https://github.com/Mrooze-zeng/longshot-ios)
+[![Languages](https://img.shields.io/badge/Languages-10-34C759?style=flat-square)](#-全球通用多语言)
+[![Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-5856D6?style=flat-square)](#-隐私与工程合规)
+
+[官网展示 (GitHub Pages)](https://mrooze-zeng.github.io/longshot-ios/) · [使用方式](#-使用方式) · [构建运行](#-在-macos--xcode-上构建与运行) · [反馈建议](https://github.com/Mrooze-zeng/longshot-ios/issues/new)
+
+</div>
+
+---
 
 ## 界面预览
 
-> 注：以下为 iOS 27（Liquid Glass 液态玻璃风格）UI 设计概念预览图，实际运行效果以真机编译为准。
+> 以下为纯矢量 **SVG 界面示意图**（体积小、任意分辨率清晰），实际运行效果以 iOS 真机编译为准。
 
-| 首页 | 下拉控制中心触发 | 长图预览与编辑 | 隐私马赛克打码 |
+| 首页 | 下拉控制中心触发 | 长图预览与排序 | 隐私马赛克打码 |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/home-preview.jpg" alt="首页" width="210" /> | <img src="docs/screenshots/control-center.jpg" alt="控制中心下拉栏触发" width="210" /> | <img src="docs/screenshots/preview-editor.jpg" alt="长图预览与编辑" width="210" /> | <img src="docs/screenshots/privacy-redact.jpg" alt="隐私打码" width="210" /> |
+| <img src="docs/screenshots/home.svg" alt="LongShot 首页" width="210" /> | <img src="docs/screenshots/control-center.svg" alt="下拉控制中心" width="210" /> | <img src="docs/screenshots/preview-editor.svg" alt="长图预览与编辑" width="210" /> | <img src="docs/screenshots/privacy-redact.svg" alt="隐私打码" width="210" /> |
 
-## 核心功能
+---
 
-- **滚动长截屏（控制中心 / ReplayKit）**
-  - 在 App 首页点击录屏按钮，或 **下拉打开控制中心 → 长按「屏幕录制」→ 选择「长截屏录屏」→ 点击「开始共享」**。
-  - 支持从上向下 / 从下向上双向滚动录屏，停止录屏后推送完成通知，点按即可自动合成长图并保存到历史记录。
-  - 扩展内置 `os_proc_available_memory()` 内存水位保护，接近系统上限时自动放宽采样或安全停止新帧写入，防止扩展被系统终止。
-- **快捷指令 & Siri**
-  - 提供 `StitchImagesIntent`，支持在「快捷指令」App 中传入多张图片直接后台拼接并输出长截图文件。
-  - 提供 `StartLongScreenshotIntent` 与 `AppShortcutsProvider`，可一键绑定到操作按钮（Action Button）、轻点背面（Back Tap）或呼唤 Siri 启动。
-- **智能去重与像素对齐**
-  - 多波段一致性位移检测 + 1:1 垂直像素精细对齐，自动剔除重复帧、回弹帧及固定状态栏/导航栏/Home Indicator。
-  - 保留 Display P3 广色域与自动 EXIF 方向校正。
-- **相册多图拼接、编辑与低内存预览**
-  - 支持从相册选择多张截图，在预览页底部缩略图胶片栏直接拖动排序并实时重拼。
-  - 预览页内置 **TiledLongImageView**（超 `4000px` 自动按 `2048px` 切片异步渲染至 `LazyVStack`），大幅降低超长图浏览内存峰值。
-  - 预览页右上角菜单支持 **头尾裁剪**（实时裁切线预览）与 **隐私打码**（手指拖拽框选区域应用马赛克遮挡，支持撤销与清空）。
-- **极简三栏界面**
-  - **长截屏 / 历史 / 设置**，历史列表支持格式筛选、占用空间统计、整行点击预览与快速删除；预览页支持一键保存相册、复制、分享与超长图分段导出（附带触觉反馈）。
-  - 保存相册累计 3 次后轻量触发 StoreKit `requestReview()` 好评引导。
-- **多语言、外观与使用演示**
-  - 内置 `String Catalog (*.xcstrings)`，完整支持 **10 种全球通用语言**：简体中文 (`zh-Hans`)、繁體中文 (`zh-Hant`)、English (`en`)、日本語 (`ja`)、한국어 (`ko`)、Français (`fr`)、Deutsch (`de`)、Español (`es`)、Português (`pt-BR`)、Русский (`ru`)，并可在 iOS **设置 → LongShot → 语言** 中单独切换。
-  - 支持跟随系统 / 浅色 / 深色主题切换。
-  - 「设置 → 关于」动态读取版本号，内置使用步骤演示视频及 GitHub Issue 反馈入口。
+## 核心功能与优势
+
+- **双向滚动录屏长截屏（ReplayKit + ControlWidget）**
+  - 支持从上向下 / 从下向上双向滚动录屏；停止后推送完成通知，点按即可自动合成长图并保存到历史记录。
+  - 扩展内置 `os_proc_available_memory()` 内存水位保护，接近 50MB 系统上限时自动降频或安全停止新帧写入。
+- **单滚动条智能保留（局部 patch 修补）**
+  - `ScrollbarCleaner` 自动检测各帧右侧边缘的滚动指示条，仅保留一个，其余通过微小局部修补块线性插值去除（避免整帧拷贝，显著降低内存峰值）。
+- **智能去重与广色域像素对齐**
+  - 多波段灰度签名 + 1:1 垂直像素精细对齐，自动剔除重复帧、回弹帧及固定状态栏/导航栏/Home Indicator，保留 Display P3 广色域与 EXIF 方向。
+- **自由四边裁剪 & 隐私马赛克打码**
+  - 预览页底部直达 **「自由裁剪」**，支持上下左右四边直接拖拽蓝色手柄并实时显示输出尺寸（保持原导出格式）。
+  - 内置 **「隐私打码」**（`CIPixellate` 高清像素马赛克），手指拖拽框选敏感信息，支持撤销与清空。
+- **低内存切片预览 & 超长图分段导出**
+  - `TiledLongImageView` 对 `> 4000px` 的超长图自动按 `2048px` 切片异步渲染至 `LazyVStack`。
+  - 支持按设定高度阈值分段保存至相册，避免在社交/聊天软件中被大幅压缩模糊。
+- **快捷指令 & Siri & 权限管理**
+  - 提供 `StitchImagesIntent`（后台直接传入多图拼图输出）与 `StartLongScreenshotIntent`（可绑定操作按钮 / 轻点背面 / Siri）。
+  - 「设置 → 权限管理」实时查看通知与网络权限状态，一键直达系统应用设置页。
+- **性能与线程安全**
+  - `AppGroupStore` 使用 `NSLock` 保护并发读写并缓存共享容器路径；`ThumbnailCache` 后台线程预解码；录屏帧解码移出主线程。
+
+---
+
+## 使用方式
+
+1. **录屏长截屏**：点击首页右侧录屏圆钮，或 **下拉控制中心 → 长按「屏幕录制」→ 选择「长截屏录屏」→ 点击「开始共享」**，切到目标页面缓慢滚动，停止后点按通知即可自动拼图。
+2. **相册多图拼接**：点击首页「相册多图导入」选择多张连续截图，在预览页底部缩略图胶片栏拖动调整顺序、继续追加新图并实时重拼。
+3. **编辑与导出**：点击底部裁剪图标进行自由四边裁剪，或在右上角菜单中使用「隐私打码」「分段保存至相册」，完成后一键保存、复制或分享。
+
+---
+
+## 全球通用多语言
+
+基于 Apple **String Catalog（`*.xcstrings`）**，完整覆盖 **10 种全球通用语言**（支持在 iOS **设置 → LongShot → 语言** 单独切换）：
+
+`简体中文 (zh-Hans)` · `繁體中文 (zh-Hant)` · `English (en)` · `日本語 (ja)` · `한국어 (ko)` · `Français (fr)` · `Deutsch (de)` · `Español (es)` · `Português (pt-BR)` · `Русский (ru)`
 
 ---
 
@@ -42,68 +71,38 @@
 longshot-ios/
 ├── project.yml                                  # XcodeGen 工程描述文件（一键生成 .xcodeproj）
 ├── Config/                                      # 各 Target 的 Info.plist 与 Entitlements
+├── docs/                                        # GitHub Pages 静态站点与 SVG 界面示意图
+│   ├── index.html
+│   └── screenshots/*.svg
 ├── Shared/                                      # 多 Target 共享核心源码
-│   ├── Core/
-│   │   ├── AppConstants.swift                   # App Group / Bundle ID / Darwin 通知 / URL Scheme
-│   │   ├── StitchModels.swift                   # 数据模型与默认参数
-│   │   └── DarwinNotifier.swift                 # 跨进程通知封装
-│   ├── Storage/
-│   │   └── AppGroupStore.swift                  # 共享容器帧缓存、状态、历史与配置持久化
+│   ├── Core/                                    # 常量、模型、Darwin 跨进程通知
+│   ├── Storage/AppGroupStore.swift              # 线程安全的共享容器存储与路径缓存
 │   ├── Stitching/
 │   │   ├── OverlapDetector.swift                # 多波段灰度签名与垂直重叠检测
-│   │   └── ImageStitcher.swift                  # 纵向拼接与 PNG/JPEG/HEIC 编码引擎
-│   ├── Intents/
-│   │   └── LaunchControlIntents.swift           # 控制中心按钮 Intent
+│   │   ├── ScrollbarCleaner.swift               # 右侧滚动条检测与局部 patch 修补
+│   │   └── ImageStitcher.swift                  # 纵向拼接、色域回退、分段导出与编码
+│   ├── Intents/LaunchControlIntents.swift       # 控制中心按钮 Intent
 │   └── Resources/
-│       ├── Localizable.xcstrings                # 四语言共享本地化目录
-│       └── PrivacyInfo.xcprivacy                # App Store 隐私清单（Required Reason API）
-├── LongShotBroadcastExtension/                  # ReplayKit 录屏广播上传扩展（< 50MB 内存优化）
-│   ├── InfoPlist.xcstrings                      # 扩展名多语言
-│   └── SampleHandler.swift                      # 帧采集与内存水位保护
+│       ├── Localizable.xcstrings                # 10 语言共享本地化目录
+│       └── PrivacyInfo.xcprivacy                # App Store 隐私清单
+├── LongShotBroadcastExtension/                  # ReplayKit 录屏广播扩展（内存水位保护）
 ├── LongShotControlExtension/                    # iOS 18 下拉控制中心扩展（ControlWidget）
-│   ├── InfoPlist.xcstrings                      # 扩展名多语言
-│   └── LongShotControlBundle.swift
 ├── LongShotApp/                                 # 主 App（SwiftUI）
-│   ├── LongShotApp.swift
-│   ├── InfoPlist.xcstrings                      # 应用名与相册权限描述多语言
-│   ├── Assets.xcassets/                         # 浅色/深色 AppIcon 与 AccentColor
-│   ├── Intents/
-│   │   └── StitchImagesIntent.swift             # 快捷指令后台拼图 & AppShortcutsProvider
-│   ├── Resources/
-│   │   └── longshot-usage-guide.mp4             # 内置使用步骤演示视频
-│   ├── Components/
-│   │   ├── BroadcastPickerButton.swift          # RPSystemBroadcastPickerView 封装
-│   │   └── TiledLongImageView.swift             # 超长图切片低内存预览组件
-│   ├── Services/
-│   │   ├── AppState.swift                       # 全局状态、跨进程监听、拼接流程协调
-│   │   ├── ThumbnailCache.swift                 # 异步缩略图缓存
-│   │   └── PhotoLibraryService.swift            # 保存到相册封装
-│   └── Views/
-│       ├── RootView.swift
-│       ├── HomeView.swift                       # 首页与控制中心指引弹窗
-│       ├── PreviewEditorView.swift              # 切片预览、缩略图拖拽排序、导出与好评引导
-│       ├── ImageEditToolsView.swift             # 头尾裁剪与隐私马赛克打码编辑面板
-│       ├── HistoryView.swift                    # 历史记录、格式筛选与空间统计
-│       ├── ImageReorderView.swift
-│       └── SettingsView.swift                   # 外观、输出、动态版本号、关于与使用步骤视频
-├── Tests/
-│   └── OverlapAndStitchTests.swift              # 重叠检测、去重与拼接单元测试
-└── .github/workflows/ios-build.yml              # GitHub Actions macOS 自动构建校验
+│   ├── Components/                              # BroadcastPickerButton / TiledLongImageView
+│   ├── Intents/StitchImagesIntent.swift         # 快捷指令后台拼图 & AppShortcutsProvider
+│   ├── Services/                                # AppState / ThumbnailCache / PhotoLibraryService
+│   └── Views/                                   # Home / PreviewEditor / ImageEditTools / History / Settings
+├── Tests/OverlapAndStitchTests.swift            # 重叠检测、滚动条清理与拼接单元测试
+└── .github/workflows/ios-build.yml              # GitHub Actions macOS 构建校验（含 concurrency）
 ```
 
 ---
 
-## 技术实现亮点
+## 隐私与工程合规
 
-### ReplayKit + App Group 离线架构
-iOS 沙盒禁止普通 App 后台读取其他 App 屏幕。本项目使用合规的系统方案：
-- `LongShotBroadcastExtension` 继承 `RPBroadcastSampleHandler` 接收录屏视频帧；
-- 每帧在 `autoreleasepool` 中降采样分析，自动跳过静止/重复/回弹帧，仅将有效滚动帧落盘至 App Group（`group.com.example.longshot`），严格控制在系统扩展内存上限内；
-- 停止录屏后通过 `DarwinNotifier` 通知主 App 并发送本地通知，回到 App 后自动完成拼接。
-
-### 隐私与零联网
-- 应用内不包含任何网络请求 API，所有截图分析、拼接、历史记录与导出均在设备本地完成。
-- 已包含 `PrivacyInfo.xcprivacy` 隐私清单，声明 `UserDefaults`（`CA92.1` / `1C8F.1`）及文件时间戳（`C617.1`）等 Required Reason API，符合 App Store 上架规范。
+- 应用内不包含任何网络请求或广告/统计 SDK，所有图片处理均在设备本地离线完成。
+- 已提供 `PrivacyInfo.xcprivacy`，声明 `UserDefaults`（`CA92.1` / `1C8F.1`）及文件时间戳（`C617.1`）等 Required Reason API。
+- 仓库内已移除个人 Team ID 与域名标识，统一使用占位符 `com.example.longshot` 与 `group.com.example.longshot`。
 
 ---
 
@@ -116,13 +115,10 @@ iOS 沙盒禁止普通 App 后台读取其他 App 屏幕。本项目使用合规
    open LongShot.xcodeproj
    ```
 2. 在 Xcode 中选中三个 Target（`LongShotApp`、`LongShotBroadcastExtension`、`LongShotControlExtension`）：
-   - 在 **Signing & Capabilities** 中选择你的 Apple Developer **Team**；
-   - 如需修改 Bundle ID，请同步更新：
-     - `project.yml` 中各 target 的 `PRODUCT_BUNDLE_IDENTIFIER`
-     - `Shared/Core/AppConstants.swift` 中的 `appGroupID` 与各 bundle ID
-     - `Config/*.entitlements` 中的 `com.apple.security.application-groups`
-3. 连接 iPhone（iOS 18.0+）运行 `LongShotApp`（ReplayKit 录屏广播扩展仅在真机完整可用）。
+   - 在 **Signing & Capabilities** 中选择你自己的 Apple Developer **Team**；
+   - 按需替换 `project.yml`、`Config/*.entitlements`、`Config/LongShotApp-Info.plist`、`Shared/Core/AppConstants.swift` 与 `LongShotControlBundle.swift` 中的 Bundle ID / App Group 占位符（`com.example.longshot`）。
+3. 连接 iPhone（iOS 18.0+）编译运行（ReplayKit 录屏广播扩展需真机完整测试）。
 
 ## 反馈与建议
 
-如遇问题或有功能建议，欢迎前往 [GitHub Issues](https://github.com/Mrooze-zeng/longshot-ios/issues/new) 提交。
+欢迎前往 [GitHub Issues](https://github.com/Mrooze-zeng/longshot-ios/issues/new) 提交问题或功能建议。
