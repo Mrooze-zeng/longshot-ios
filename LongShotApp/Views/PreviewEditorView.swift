@@ -97,12 +97,6 @@ struct PreviewEditorView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
-                // 裁剪模式下显示紧凑顶部/底部滑块，方便超长图无需滚到底也能快速裁剪
-                if canvasMode == .crop {
-                    inlineCropSlidersBar
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-
                 // 仅在产生裁剪或打码修改时自动浮现极简确认条，平时不占用画面空间
                 if canvasEditState.hasChanges {
                     pendingEditBar
@@ -457,31 +451,6 @@ struct PreviewEditorView: View {
                 .background(isSelected ? Color.accentColor : Color.clear, in: Capsule())
         }
         .buttonStyle(.plain)
-    }
-
-    private var inlineCropSlidersBar: some View {
-        VStack(spacing: 6) {
-            HStack {
-                Text("顶部裁剪")
-                Slider(value: $canvasEditState.topRatio, in: 0...max(0.01, 0.85 - canvasEditState.bottomRatio), step: 0.01)
-                Text("\(Int((canvasEditState.topRatio * 100).rounded()))%")
-                    .monospacedDigit()
-                    .frame(width: 34, alignment: .trailing)
-            }
-            HStack {
-                Text("底部裁剪")
-                Slider(value: $canvasEditState.bottomRatio, in: 0...max(0.01, 0.85 - canvasEditState.topRatio), step: 0.01)
-                Text("\(Int((canvasEditState.bottomRatio * 100).rounded()))%")
-                    .monospacedDigit()
-                    .frame(width: 34, alignment: .trailing)
-            }
-        }
-        .font(.caption2)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(Color(.secondarySystemGroupedBackground))
-        .overlay(alignment: .top) { Divider() }
     }
 
     private var pendingEditBar: some View {

@@ -164,82 +164,17 @@ public enum ScrollbarCleaner {
         return results
     }
 
-    /// 仅生成覆盖滚动条区域的微小修补图（约数 KB），避免复制整帧大图带来的内存峰值与拷贝开销。
-    /// 返回 `(patchImage, drawRectInTopLeftCoords)`，可直接叠加绘制到目标画布。
-    public static func makeRemovalPatch(in image: CGImage, rect: CGRect) -> (image: CGImage, rect: CGRect)? {
-        let w = image.width
-        let h = image.height
-        let x0 = max(1, min(w - 2, Int(floor(rect.minX))))
-        let x1 = max(x0, min(w - 1, Int(ceil(rect.maxX))))
-        let y0 = max(0, min(h - 1, Int(floor(rect.minY))))
-        let y1 = max(y0, min(h - 1, Int(ceil(rect.maxY))))
-
-        let sampleX0 = max(0, x0 - 2)
-        let sampleX1 = min(w - 1, x1 + 2)
-        let patchW = sampleX1 - sampleX0 + 1
-        let patchH = y1 - y0 + 1
-        guard patchW >= 3, patchH >= 1 else { return nil }
-
-        let sampleRect = CGRect(x: sampleX0, y: y0, width: patchW, height: patchH)
-        guard let subCG = image.cropping(to: sampleRect) else { return nil }
-
-        let bytesPerRow = patchW * 4
-        var buffer = [UInt8](repeating: 0, count: bytesPerRow * patchH)
-        let colorSpace = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
-            ?? CGColorSpace(name: CGColorSpace.sRGB)
-            ?? CGColorSpaceCreateDeviceRGB()
-
-        let patchCG = buffer.withUnsafeMutableBytes { raw -> CGImage? in
-            guard let base = raw.baseAddress,
-                  let ctx = CGContext(
-                      data: base,
-                      width: patchW,
-                      height: patchH,
-                      bitsPerComponent: 8,
-                      bytesPerRow: bytesPerRow,
-                      space: colorSpace,
-                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-                  ) else {
-                return nil
-            }
-            ctx.draw(subCG, in: CGRect(x: 0, y: 0, width: patchW, height: patchH))
-            let pixels = base.assumingMemoryBound(to: UInt8.self)
-            let localStart = x0 - sampleX0
-            let localEnd = x1 - sampleX0
-            let span = max(1, localEnd - localStart)
-            let useRight = sampleX1 > x1
-
-            for y in 0..<patchH {
-                let rowOffset = y * bytesPerRow
-                let lp = rowOffset
-                let rp = rowOffset + (useRight ? (patchW - 1) : 0) * 4
-                let lr = Double(pixels[lp]), lg = Double(pixels[lp + 1]), lb = Double(pixels[lp + 2]), la = Double(pixels[lp + 3])
-                let rr = Double(pixels[rp]), rg = Double(pixels[rp + 1]), rb = Double(pixels[rp + 2]), ra = Double(pixels[rp + 3])
-
-                for lx in localStart...localEnd {
-                    let t = useRight ? Double(lx - localStart) / Double(span) : 0.0
-                    let p = rowOffset + lx * 4
-                    pixels[p] = UInt8(max(0, min(255, (lr * (1 - t) + rr * t).rounded())))
-                    pixels[p + 1] = UInt8(max(0, min(255, (lg * (1 - t) + rg * t).rounded())))
-                    pixels[p + 2] = UInt8(max(0, min(255, (lb * (1 - t) + rb * t).rounded())))
-                    pixels[p + 3] = UInt8(max(0, min(255, (la * (1 - t) + ra * t).rounded())))
-                }
-            }
-            return ctx.makeImage()
-        }
-        guard let patchCG else { return nil }
-        return (patchCG, sampleRect)
-    }
-
     /// 用左右相邻背景像素线性插值修复指定矩形内的滚动条，返回清理后的图像
     public static func removingIndicator(in image: CGImage, rect: CGRect) -> CGImage? {
+        removingIndicators(in: image, rects: [rect])
+    }
+
+    /// 在源帧像素上一次性修复所有检测到的滚动条，避免小补丁缩放叠加造成接缝伪影。
+    public static func removingIndicators(in image: CGImage, rects: [CGRect]) -> CGImage? {
+        guard !rects.isEmpty else { return image }
         let w = image.width
         let h = image.height
-        let x0 = max(1, min(w - 2, Int(floor(rect.minX))))
-        let x1 = max(x0, min(w - 1, Int(ceil(rect.maxX))))
-        let y0 = max(0, min(h - 1, Int(floor(rect.minY))))
-        let y1 = max(y0, min(h - 1, Int(ceil(rect.maxY))))
-
+        guard w >= 3, h > 0 else { return image }
         let bytesPerRow = w * 4
         var buffer = [UInt8](repeating: 0, count: bytesPerRow * h)
         let colorSpace = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
@@ -261,25 +196,69 @@ public enum ScrollbarCleaner {
             }
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
             let pixels = base.assumingMemoryBound(to: UInt8.self)
-            let leftCol = max(0, x0 - 2)
-            let rightCol = min(w - 1, x1 + 2)
-            let useRight = rightCol > x1 && (w - rightCol) >= 2
-            let span = max(1, x1 - x0)
+            let validRects = rects.compactMap { rect -> (x0: Int, x1: Int, y0: Int, y1: Int)? in
+                guard !rect.isNull, !rect.isEmpty else { return nil }
+                let x0 = max(1, min(w - 2, Int(floor(rect.minX))))
+                let x1 = max(x0, min(w - 1, Int(ceil(rect.maxX)) - 1))
+                let y0 = max(0, min(h - 1, Int(floor(rect.minY))))
+                let y1 = max(y0, min(h - 1, Int(ceil(rect.maxY)) - 1))
+                return (x0, x1, y0, y1)
+            }
+            var mergedRects: [(x0: Int, x1: Int, y0: Int, y1: Int)] = []
+            for rect in validRects.sorted(by: { $0.y0 < $1.y0 }) {
+                if let previous = mergedRects.last,
+                   rect.y0 <= previous.y1 + 1,
+                   rect.x0 <= previous.x1 + 4,
+                   rect.x1 >= previous.x0 - 4 {
+                    mergedRects[mergedRects.count - 1] = (
+                        min(previous.x0, rect.x0),
+                        max(previous.x1, rect.x1),
+                        previous.y0,
+                        max(previous.y1, rect.y1)
+                    )
+                } else {
+                    mergedRects.append(rect)
+                }
+            }
 
-            for y in y0...y1 {
-                let rowOffset = y * bytesPerRow
-                let lp = rowOffset + leftCol * 4
-                let rp = rowOffset + (useRight ? rightCol : leftCol) * 4
-                let lr = Double(pixels[lp]), lg = Double(pixels[lp + 1]), lb = Double(pixels[lp + 2]), la = Double(pixels[lp + 3])
-                let rr = Double(pixels[rp]), rg = Double(pixels[rp + 1]), rb = Double(pixels[rp + 2]), ra = Double(pixels[rp + 3])
+            for rect in mergedRects {
+                let sampleLeftStart = max(0, rect.x0 - 3)
+                let sampleLeftEnd = max(sampleLeftStart, rect.x0 - 1)
+                let sampleRightStart = min(w - 1, rect.x1 + 1)
+                let sampleRightEnd = min(w - 1, rect.x1 + 3)
+                let hasRightSample = rect.x1 + 1 < w
+                let span = max(1, rect.x1 - rect.x0)
 
-                for x in x0...x1 {
-                    let t = useRight ? Double(x - x0) / Double(span) : 0.0
-                    let p = rowOffset + x * 4
-                    pixels[p] = UInt8(max(0, min(255, (lr * (1 - t) + rr * t).rounded())))
-                    pixels[p + 1] = UInt8(max(0, min(255, (lg * (1 - t) + rg * t).rounded())))
-                    pixels[p + 2] = UInt8(max(0, min(255, (lb * (1 - t) + rb * t).rounded())))
-                    pixels[p + 3] = UInt8(max(0, min(255, (la * (1 - t) + ra * t).rounded())))
+                for y in rect.y0...rect.y1 {
+                    let rowOffset = y * bytesPerRow
+                    var left = [Double](repeating: 0, count: 4)
+                    var leftCount = 0
+                    for x in sampleLeftStart...sampleLeftEnd {
+                        let p = rowOffset + x * 4
+                        for channel in 0..<4 { left[channel] += Double(pixels[p + channel]) }
+                        leftCount += 1
+                    }
+                    for channel in 0..<4 { left[channel] /= Double(leftCount) }
+
+                    var right = left
+                    if hasRightSample {
+                        right = [Double](repeating: 0, count: 4)
+                        var rightCount = 0
+                        for x in sampleRightStart...sampleRightEnd {
+                            let p = rowOffset + x * 4
+                            for channel in 0..<4 { right[channel] += Double(pixels[p + channel]) }
+                            rightCount += 1
+                        }
+                        for channel in 0..<4 { right[channel] /= Double(rightCount) }
+                    }
+
+                    for x in rect.x0...rect.x1 {
+                        let t = hasRightSample ? Double(x - rect.x0) / Double(span) : 0.0
+                        let p = rowOffset + x * 4
+                        for channel in 0..<4 {
+                            pixels[p + channel] = UInt8(max(0, min(255, (left[channel] * (1 - t) + right[channel] * t).rounded())))
+                        }
+                    }
                 }
             }
             return ctx.makeImage()

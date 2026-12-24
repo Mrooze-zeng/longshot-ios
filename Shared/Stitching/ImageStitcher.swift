@@ -328,26 +328,15 @@ public enum ImageStitcher {
 
                 let drawY = Double(totalHeight - item.destY - item.destHeight) * canvasScale
                 let drawH = Double(item.destHeight) * canvasScale
+                // 在源帧上先完成滚动条修复，再整体缩放绘制，避免独立补丁的缩放边缘产生黑色锯齿。
+                let indicatorRects = ScrollbarCleaner.detectIndicatorRects(in: cropped)
+                let frameToDraw = indicatorRects.isEmpty
+                    ? cropped
+                    : (ScrollbarCleaner.removingIndicators(in: cropped, rects: indicatorRects) ?? cropped)
                 context.draw(
-                    cropped,
+                    frameToDraw,
                     in: CGRect(x: 0, y: drawY, width: Double(canvasWidth), height: max(1, drawH))
                 )
-
-                // 完全移除每一帧右侧检测到的所有垂直滚动条，仅生成微小修补块避免复制整帧大图
-                let indicatorRects = ScrollbarCleaner.detectIndicatorRects(in: cropped)
-                if !indicatorRects.isEmpty {
-                    let scaleX = Double(canvasWidth) / Double(max(1, cropped.width))
-                    let scaleY = max(1, drawH) / Double(max(1, cropped.height))
-                    for indicatorRect in indicatorRects {
-                        if let patch = ScrollbarCleaner.makeRemovalPatch(in: cropped, rect: indicatorRect) {
-                            let patchX = patch.rect.minX * scaleX
-                            let patchW = patch.rect.width * scaleX
-                            let patchH = patch.rect.height * scaleY
-                            let patchY = drawY + Double(cropped.height - Int(patch.rect.maxY)) * scaleY
-                            context.draw(patch.image, in: CGRect(x: patchX, y: patchY, width: patchW, height: patchH))
-                        }
-                    }
-                }
             }
         }
 
