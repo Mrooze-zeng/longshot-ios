@@ -3,9 +3,10 @@ set -e
 
 cd "$CI_PRIMARY_REPOSITORY_PATH"
 
-# 1. Auto-set CURRENT_PROJECT_VERSION to Asia/Shanghai YYYYMMDDHHmm (e.g. 202612241124) for unique TestFlight build numbers
+# 1. Auto-set CFBundleVersion (and CURRENT_PROJECT_VERSION) to Asia/Shanghai YYYYMMDDHHmm
+#    Writing directly into all 3 Info.plist files prevents Xcode Cloud from overriding with CI_BUILD_NUMBER.
 BUILD_TIMESTAMP=$(TZ=Asia/Shanghai date +%Y%m%d%H%M)
-echo "Setting CURRENT_PROJECT_VERSION to $BUILD_TIMESTAMP"
+echo "Setting build number (CFBundleVersion) to $BUILD_TIMESTAMP"
 python3 - "$BUILD_TIMESTAMP" <<'PY'
 import re
 import sys
@@ -22,6 +23,23 @@ if project_yml.exists():
         count=1,
     )
     project_yml.write_text(text, encoding="utf-8")
+
+for plist in [
+    Path("Config/LongShotApp-Info.plist"),
+    Path("Config/LongShotBroadcastExtension-Info.plist"),
+    Path("Config/LongShotControlExtension-Info.plist"),
+]:
+    if not plist.exists():
+        continue
+    text = plist.read_text(encoding="utf-8")
+    text = re.sub(
+        r'(<key>CFBundleVersion</key>\s*<string>)[^<]*(</string>)',
+        rf'\g<1>{ts}\g<2>',
+        text,
+        count=1,
+    )
+    plist.write_text(text, encoding="utf-8")
+print("Updated CFBundleVersion in all 3 Info.plist files.")
 PY
 
 # 2. Inject signing Team ID & Bundle ID / App Group from Xcode Cloud Environment Variables (never logged)
